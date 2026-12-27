@@ -91,7 +91,9 @@
   const FUENTES = [
     { capitulo: "Cabeza", temas: ["1.", "2.", "3.", "4.", "6."], libro: "Moore, 9.ª edición (figuras: 8.ª)" },
     { capitulo: "Cabeza", temas: ["5."], libro: "Snell, 8.ª edición" },
+    { capitulo: "Cabeza", temas: ["Datos"], libro: "Moore y Snell, 8.ª edición" },
     { capitulo: "Cuello", temas: [""], libro: "Moore, 8.ª edición" },
+    { capitulo: "Tórax", temas: [""], libro: "Moore, 8.ª edición" },
   ];
   App.fuenteDe = (capitulo, tema) => FUENTES.find((f) => f.capitulo === capitulo && f.temas.some((t) => (tema || "").startsWith(t)))?.libro ?? "";
 
