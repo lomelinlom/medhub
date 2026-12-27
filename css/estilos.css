@@ -130,6 +130,20 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } legend { font-size:
 .marca-resultado { display: flex; gap: 8px; align-items: center; font-weight: 600; } .correcta { color: var(--bien); } .incorrecta { color: var(--alerta); }
 .revision p.explica { color: var(--suave); }
 
+/* Clínica y Explicar */
+.interruptor { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; margin: 14px 0; cursor: pointer; font-weight: 600; } .interruptor small { font-weight: 400; }
+.interruptor input { appearance: none; width: 44px; height: 24px; border-radius: 12px; background: #4a4345; position: relative; cursor: pointer; transition: background .15s; }
+.interruptor input::before { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--texto); transition: transform .15s; }
+.interruptor input:checked { background: var(--vino-vivo); } .interruptor input:checked::before { transform: translateX(20px); }
+.etiqueta { justify-self: start; padding: 2px 8px; border: 1px solid var(--vino-vivo); border-radius: var(--radio); color: var(--vino-claro); font-size: .8rem; font-weight: 600; }
+.explicar { margin-top: 18px; } .revision .explicar { margin-top: 4px; }
+.explicar h2 { font-size: 1.05rem; margin: 0 0 12px; } .explicar button { margin-right: 12px; } .explicar > small { display: inline-block; margin-top: 8px; }
+.explicar > summary { list-style: none; } .explicar > summary::-webkit-details-marker { display: none; } .explicar[open] > summary { margin-bottom: 14px; }
+.esquema { display: grid; gap: 8px; max-width: 70ch; padding: 16px 18px; background: var(--panel); border-radius: var(--radio); }
+.esquema .etimologia { color: var(--vino-claro); border-top: 1px solid var(--linea); padding-top: 10px; margin-top: 4px; }
+.respuesta > span { flex: 1; } .respuesta.acierto { border-color: var(--bien); background: #86b8931f; } .respuesta.fallo { border-color: var(--alerta); background: #dfa7661f; }
+.respuesta:has(:disabled) { cursor: default; }
+
 /* Gráficas: una sola serie, valores siempre en texto */
 .barras li { display: grid; grid-template-columns: minmax(110px, 200px) 1fr 48px; gap: 16px; align-items: center; padding: 8px 0; }
 .pista { height: 10px; background: var(--panel); border-radius: 0 4px 4px 0; } .pista i { display: block; height: 100%; background: var(--vino-vivo); border-radius: 0 4px 4px 0; }
