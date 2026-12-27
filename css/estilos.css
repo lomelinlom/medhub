@@ -141,6 +141,12 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } legend { font-size:
 .esquema { display: grid; gap: 8px; max-width: 70ch; padding: 16px 18px; background: var(--panel); border-radius: var(--radio); }
 .esquema .etimologia { color: var(--vino-claro); border-top: 1px solid var(--linea); padding-top: 10px; margin-top: 4px; }
 .respuesta > span { flex: 1; } .respuesta.acierto { border-color: var(--bien); background: #86b8931f; } .respuesta.fallo { border-color: var(--alerta); background: #dfa7661f; }
+.cuestionario.ancho { max-width: 1240px; }
+.pregunta.con-lamina { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.lamina { margin: 0; position: sticky; top: 24px; } .lamina figcaption { color: var(--suave); font-size: .9rem; margin-top: 10px; }
+.lamina button { display: grid; place-items: center; width: 100%; min-height: 200px; padding: 10px; background: #fff; color: #4a4345; border: 1px solid var(--linea); border-radius: var(--radio); cursor: zoom-in; } .lamina button:disabled { cursor: default; }
+.lamina img { max-width: 100%; max-height: 72vh; } .lamina img[hidden] { display: none; }
+dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14px; } .lamina-grande > div { overflow: auto; margin-top: 12px; background: #fff; border-radius: var(--radio); } .lamina-grande img { display: block; margin: auto; min-width: min(100%, 900px); max-width: none; }
 .respuesta:disabled { cursor: default; color: var(--texto); }
 
 /* Gráficas: una sola serie, valores siempre en texto */
@@ -159,6 +165,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } legend { font-size:
   #lateral { position: fixed; inset: 0 auto 0 0; width: 280px; z-index: 6; transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility .2s; }
   .menu-abierto #lateral { transform: none; visibility: visible; } .menu-abierto .velo { display: block; position: fixed; inset: 0; background: #000a; z-index: 5; }
   .con-marco > main { padding: 32px 28px 64px; }
+  .pregunta.con-lamina { grid-template-columns: minmax(0, 1fr); gap: 20px; } .lamina { position: static; }
 }
 @media (max-width: 640px) {
   .con-marco > main { padding: 26px 18px 56px; }
