@@ -118,9 +118,8 @@ dialog input:not([type=checkbox], [type=radio]), dialog textarea { background: v
 .cuestionario { max-width: 720px; }
 .progreso { height: 3px; background: var(--linea); margin: 18px 0 36px; } .progreso i { display: block; height: 100%; background: var(--vino-vivo); transition: width .2s; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } legend { font-size: 1.35rem; font-weight: 600; line-height: 1.35; margin-bottom: 24px; padding: 0; }
-.respuesta { display: flex; gap: 14px; align-items: center; padding: 15px 16px; border: 1px solid var(--linea); border-radius: var(--radio); margin-bottom: 10px; cursor: pointer; }
-.respuesta:hover { border-color: var(--suave); } .respuesta:has(:checked) { border-color: var(--vino-vivo); background: #8b294226; }
-.respuesta:has(:focus-visible) { outline: 2px solid var(--vino-claro); outline-offset: 2px; }
+.respuesta { width: 100%; background: none; text-align: left; display: flex; gap: 14px; align-items: center; padding: 15px 16px; border: 1px solid var(--linea); border-radius: var(--radio); margin-bottom: 10px; cursor: pointer; }
+.respuesta:hover { border-color: var(--suave); } .respuesta.elegida { border-color: var(--vino-vivo); background: #8b294226; }
 .numeros { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 36px; }
 .numeros button { width: 40px; height: 40px; border-radius: var(--radio); border: 1px solid var(--linea); background: none; cursor: pointer; }
 .numeros .respondida { border-color: var(--vino-vivo); } .numeros [aria-current] { background: var(--vino); }
@@ -137,12 +136,12 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } legend { font-size:
 .interruptor input:checked { background: var(--vino-vivo); } .interruptor input:checked::before { transform: translateX(20px); }
 .etiqueta { justify-self: start; padding: 2px 8px; border: 1px solid var(--vino-vivo); border-radius: var(--radio); color: var(--vino-claro); font-size: .8rem; font-weight: 600; }
 .explicar { margin-top: 18px; } .revision .explicar { margin-top: 4px; }
-.explicar h2 { font-size: 1.05rem; margin: 0 0 12px; } .explicar button { margin-right: 12px; } .explicar > small { display: inline-block; margin-top: 8px; }
+.explicar h2 { font-size: 1.05rem; margin: 0 0 12px; } .explicar h2.marca-resultado { font-size: 1.2rem; }
 .explicar > summary { list-style: none; } .explicar > summary::-webkit-details-marker { display: none; } .explicar[open] > summary { margin-bottom: 14px; }
 .esquema { display: grid; gap: 8px; max-width: 70ch; padding: 16px 18px; background: var(--panel); border-radius: var(--radio); }
 .esquema .etimologia { color: var(--vino-claro); border-top: 1px solid var(--linea); padding-top: 10px; margin-top: 4px; }
 .respuesta > span { flex: 1; } .respuesta.acierto { border-color: var(--bien); background: #86b8931f; } .respuesta.fallo { border-color: var(--alerta); background: #dfa7661f; }
-.respuesta:has(:disabled) { cursor: default; }
+.respuesta:disabled { cursor: default; color: var(--texto); }
 
 /* Gráficas: una sola serie, valores siempre en texto */
 .barras li { display: grid; grid-template-columns: minmax(110px, 200px) 1fr 48px; gap: 16px; align-items: center; padding: 8px 0; }
