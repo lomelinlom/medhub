@@ -206,7 +206,7 @@
     dialogo({ titulo: q.id ? "Editar pregunta" : "Nueva pregunta", aceptar: "Guardar pregunta",
       cuerpo: campo("Enunciado", `<textarea name="enunciado">${esc(q.enunciado)}</textarea>`)
         + `<fieldset><legend style="font-size:1rem;margin-bottom:10px">Opciones: marca la correcta</legend><div style="display:grid;gap:10px">${q.opciones.map((o, i) => `<div class="opcion-editar"><input type="radio" name="correcta" value="${i}" aria-label="Opción ${i + 1} es la correcta" ${q.correcta === i ? "checked" : ""}><input name="opcion" aria-label="Opción ${i + 1}" value="${esc(o)}"></div>`).join("")}</div></fieldset>`
-        + campo("Explicación", `<textarea name="explicacion">${esc(q.explicacion)}</textarea>`, "Se muestra al pulsar «Explicar». Escribe un paso por línea.")
+        + campo("Explicación", `<textarea name="explicacion">${esc(q.explicacion)}</textarea>`, "Se muestra al responder. Escribe un paso por línea.")
         + `<label class="marcar"><input type="checkbox" name="clinica" ${q.clinica ? "checked" : ""}><span>Es una pregunta de clínica</span></label>`,
       alGuardar: async (f) => {
         const c = f.querySelector("[name=correcta]:checked");

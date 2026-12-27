@@ -106,21 +106,22 @@
           const clase = (i) => (s ? (i === s.correcta ? "acierto" : i === s.elegida ? "fallo" : "") : "");
           const nota = (i) => (!s ? "" : i === s.correcta ? "<small>Correcta</small>" : i === s.elegida ? "<small>Tu respuesta</small>" : "");
           zona.innerHTML = `<p style="color:var(--suave);margin-top:6px">Pregunta ${n + 1} de ${total} ${marcaClinica(x.clinica)}</p><div class="progreso"><i style="width:${((n + 1) / total) * 100}%"></i></div>
-            <fieldset><legend tabindex="-1">${esc(x.enunciado)}</legend>${x.opciones.map((o, i) => `<label class="respuesta ${clase(i)}"><input type="radio" name="r" value="${i}" ${respuestas[x.id] === i ? "checked" : ""} ${s ? "disabled" : ""}><span>${esc(o)}</span>${nota(i)}</label>`).join("")}</fieldset>
-            <div class="explicar" aria-live="polite">${s ? `<h2 tabindex="-1">Explicación</h2>${explicacion(s.explicacion)}` : `<button type="button" class="boton sutil" data-explicar ${x.id in respuestas ? "" : "disabled"}>Explicar</button><small>Responde primero. Al ver la explicación, tu respuesta ya no se puede cambiar.</small>`}</div>
+            <fieldset><legend tabindex="-1">${esc(x.enunciado)}</legend>${x.opciones.map((o, i) => `<button type="button" class="respuesta ${clase(i)}" data-opcion="${i}" ${s ? "disabled" : ""}><span>${esc(o)}</span>${nota(i)}</button>`).join("")}</fieldset>
+            <div class="explicar">${s ? `<h2 tabindex="-1" class="marca-resultado ${s.elegida === s.correcta ? "correcta" : "incorrecta"}">${icono(s.elegida === s.correcta ? "si" : "cerrar")}${s.elegida === s.correcta ? "Correcta" : "Incorrecta"}</h2>${explicacion(s.explicacion)}` : ""}</div>
             <div class="acciones"><button class="boton sutil" data-antes ${n ? "" : "disabled"}>Anterior</button><button class="boton" data-despues>${n === total - 1 ? "Terminar" : "Siguiente"}</button></div>
             <nav class="numeros" aria-label="Preguntas">${numeros()}</nav>`;
-          zona.querySelectorAll("input").forEach((r) => { r.onchange = () => { respuestas[x.id] = +r.value; zona.querySelector("[data-explicar]").disabled = false; zona.querySelector(".numeros").innerHTML = numeros(); conectarNumeros(); }; });
-          const explicar = zona.querySelector("[data-explicar]");
-          if (explicar) explicar.onclick = async () => {
-            explicar.disabled = true;
-            zona.querySelectorAll("input").forEach((r) => { r.disabled = true; });
+          // Al elegir, el servidor deja fija la respuesta y devuelve la solución
+          const opciones = zona.querySelectorAll("[data-opcion]");
+          opciones.forEach((b) => { b.onclick = async () => {
+            opciones.forEach((o) => { o.disabled = true; });
+            b.classList.add("elegida");
             try {
-              vistas[x.id] = await api().explicar(x.id, respuestas[x.id]);
+              vistas[x.id] = await api().explicar(x.id, +b.dataset.opcion);
               respuestas[x.id] = vistas[x.id].elegida;
-              if (lista[n] === x) { pintar(); zona.querySelector(".explicar h2").focus(); }
+              if (lista[n] === x) { pintar(); zona.querySelector(".explicar h2").focus({ preventScroll: true }); zona.querySelector(".explicar").scrollIntoView({ block: "nearest" }); }
+              else { zona.querySelector(".numeros").innerHTML = numeros(); conectarNumeros(); }
             } catch (y) { aviso(y.message); if (lista[n] === x) pintar(); }
-          };
+          }; });
           zona.querySelector("[data-antes]").onclick = () => { n--; pintar(true); };
           zona.querySelector("[data-despues]").onclick = (e) => { if (n === total - 1) intentarTerminar(e.currentTarget); else { n++; pintar(true); } };
           conectarNumeros();
