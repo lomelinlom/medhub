@@ -1,0 +1,101 @@
+// Piezas de interfaz reutilizables. Todo texto variable pasa por esc().
+(function () {
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+  const trazos = {
+    inicio: '<path d="M3 11l9-8 9 8v10h-6v-7H9v7H3z"/>',
+    libro: '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
+    reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    barras: '<path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/>',
+    panel: '<path d="M4 4h7v9H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 17h7v3H4z"/>',
+    usuarios: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 010 8M18 15c3 .6 4 3 4 6"/>',
+    llave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
+    fecha: '<path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/>',
+    candado: '<path d="M5 11h14v10H5zM8 11V7a4 4 0 018 0v4"/>',
+    flecha: '<path d="M9 5l7 7-7 7"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    cerrar: '<path d="M6 6l12 12M18 6L6 18"/>',
+    si: '<path d="M4 12l5 6L20 6"/>',
+    mas: '<path d="M12 5v14M5 12h14"/>',
+  };
+  const icono = (n) => `<svg class="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${trazos[n]}</svg>`;
+
+  const fecha = (f) => (f ? new Intl.DateTimeFormat("es", { day: "numeric", month: "short", year: "numeric" }).format(new Date(f)) : "Permanente");
+  const fechaCorta = (f) => new Intl.DateTimeFormat("es", { day: "numeric", month: "short" }).format(new Date(f));
+  // <input type="date"> trabaja en hora local; una cuenta vence al final del día elegido.
+  const aInput = (f) => {
+    if (!f) return "";
+    const d = new Date(f);
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+  };
+  const deInput = (v) => (v ? new Date(v + "T23:59:59").toISOString() : null);
+  const dias = (f) => {
+    const a = new Date(f); const b = new Date();
+    a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
+    return Math.round((a - b) / 864e5);
+  };
+  const plazo = (f) => {
+    if (!f) return "Permanente";
+    const n = dias(f);
+    if (new Date(f) < new Date()) return n === 0 ? "Venció hoy" : `Venció hace ${-n} ${n === -1 ? "día" : "días"}`;
+    return n === 0 ? "Vence hoy" : `${n === 1 ? "Queda 1 día" : `Quedan ${n} días`}`;
+  };
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+  const titulo = (t, detalle = "", accion = "") => `<header class="titulo"><div><h1 tabindex="-1">${esc(t)}</h1>${detalle ? `<p>${esc(detalle)}</p>` : ""}</div>${accion}</header>`;
+  const migas = (lista) => `<nav class="migas" aria-label="Ruta">${lista.map(([t, h]) => `<a href="${esc(h)}">${esc(t)}</a>`).join("<span>/</span>")}</nav>`;
+  const cifras = (lista) => `<dl class="cifras">${lista.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
+  const vacio = (t, accion = "") => `<div class="vacio"><p>${esc(t)}</p>${accion}</div>`;
+  const nombresEstado = { activa: "Activa", vencida: "Vencida", suspendida: "Suspendida", "sin-licencia": "Sin licencia" };
+  const estado = (e) => `<span class="estado ${esc(e)}">${nombresEstado[e]}</span>`;
+  const tipo = (t) => ({ demo: "Demo", completa: "Completa" })[t] || "Sin licencia";
+  const vigencia = (u) => (u.tipo ? plazo(u.vence) : "Sin licencia");
+
+  const tabla = (columnas, filas) => `<table class="tabla"><thead><tr>${columnas.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead>
+    <tbody>${filas.map((f) => `<tr>${f.map((c, i) => `<td data-col="${esc(columnas[i])}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+
+  // Barras horizontales de porcentaje. Cada fila lleva su valor en texto.
+  const barras = (datos) => `<ul class="barras">${datos.map((d) => `<li title="${esc(`${d.nombre}: ${d.aciertos} de ${d.total} correctas`)}">
+    <span>${esc(d.nombre)}</span><span class="pista"><i style="width:${d.porcentaje}%"></i></span><b>${d.porcentaje}%</b></li>`).join("")}</ul>`;
+
+  // Columnas de una sola serie: datos = [{ etiqueta, valor, texto, detalle }]
+  const columnas = (datos, maximo) => `<ol class="columnas">${datos.map((d) => `<li title="${esc(d.detalle)}">
+    <b>${esc(d.texto)}</b><span class="area"><i style="height:${maximo ? (d.valor / maximo) * 100 : 0}%"></i></span><span>${esc(d.etiqueta)}</span></li>`).join("")}</ol>`;
+
+  let temporizador;
+  function aviso(mensaje) {
+    let a = document.getElementById("aviso");
+    if (!a) {
+      a = Object.assign(document.createElement("div"), { id: "aviso" });
+      a.setAttribute("role", "status");
+      document.body.append(a);
+    }
+    a.textContent = mensaje;
+    a.classList.add("visible");
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => a.classList.remove("visible"), 3200);
+  }
+
+  // Diálogo con formulario. alGuardar(form) puede lanzar un Error: se muestra dentro.
+  function dialogo({ titulo: t, cuerpo, aceptar = "Guardar", alGuardar, alAbrir }) {
+    const d = document.createElement("dialog");
+    d.setAttribute("aria-label", t);
+    d.innerHTML = `<form novalidate><h2>${esc(t)}</h2>${cuerpo}<p class="error" role="alert"></p>
+      <div class="acciones"><button type="button" class="boton sutil" data-cancelar>Cancelar</button><button class="boton">${esc(aceptar)}</button></div></form>`;
+    document.body.append(d);
+    d.addEventListener("close", () => d.remove()); // Tecla Escape
+    const cerrar = () => { d.close(); d.remove(); };
+    d.querySelector("[data-cancelar]").onclick = cerrar;
+    const form = d.querySelector("form");
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      try { await alGuardar(form); cerrar(); } catch (x) { d.querySelector(".error").textContent = x.message; }
+    };
+    alAbrir?.(form);
+    d.showModal();
+  }
+
+  const campo = (etiqueta, control, ayuda = "") => `<label class="campo"><span>${esc(etiqueta)}</span>${control}${ayuda ? `<small>${esc(ayuda)}</small>` : ""}</label>`;
+
+  App.ui = { esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
+})();

@@ -1,0 +1,101 @@
+// Navegación por hash (#/ruta): funciona al abrir index.html sin servidor.
+(function () {
+  const { esc, icono, vacio, campo } = App.ui;
+  const raiz = document.getElementById("app");
+
+  const menus = {
+    estudiante: [["Inicio", "#/estudiante", "inicio"], ["Materias", "#/estudiante/materias", "libro"],
+      ["Historial", "#/estudiante/historial", "reloj"], ["Estadísticas", "#/estudiante/estadisticas", "barras"]],
+    admin: [["Dashboard", "#/admin", "panel"], ["Usuarios", "#/admin/usuarios", "usuarios"], ["Permisos", "#/admin/permisos", "llave"],
+      ["Vencimientos", "#/admin/vencimientos", "fecha"], ["Materias y preguntas", "#/admin/contenido", "libro"], ["Estadísticas", "#/admin/estadisticas", "barras"]],
+  };
+
+  // Pantallas que pertenecen a otra sección del menú
+  const seccion = { "estudiante/cuestionario": "estudiante/materias", "estudiante/resultados": "estudiante/historial", "admin/preguntas": "admin/contenido" };
+
+  const casa = (sesion) => (sesion.rol === "administrador" ? "admin" : "estudiante");
+
+  // No hay registro: las cuentas las crea el administrador.
+  const entrada = (mensaje = "") => ({ titulo: "Entrar", html: `<main class="entrar" id="contenido"><p class="marca">${esc(App.config.nombre)}</p><h1 tabindex="-1">Entra a tu cuenta</h1>
+      <form class="formulario" novalidate>${campo("Correo", '<input name="correo" type="email" autocomplete="username">')}${campo("Contraseña", '<input name="contrasena" type="password" autocomplete="current-password">')}
+      <p class="error" role="alert">${esc(mensaje)}</p><button class="boton">Entrar</button></form></main>`,
+    montar(main) {
+      const f = main.querySelector("form");
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const b = f.querySelector("button");
+        b.disabled = true;
+        try { await App.servicios.entrar(f.correo.value, f.contrasena.value); await pintar(); } catch (x) { f.querySelector(".error").textContent = x.message; b.disabled = false; }
+      };
+    } });
+
+  // "estudiante/materias/:id" -> parámetros, o null si no coincide
+  function coincide(patron, ruta) {
+    const a = patron.split("/"); const b = ruta.split("/");
+    if (a.length !== b.length) return null;
+    const p = {};
+    return a.every((x, i) => (x[0] === ":" ? ((p[x.slice(1)] = b[i]), true) : x === b[i])) ? p : null;
+  }
+
+  function marco(area, ruta, contenido, sesion) {
+    const base = seccion[ruta.split("/").slice(0, 2).join("/")] || ruta;
+    const activo = menus[area].map((m) => m[1].slice(2)).filter((h) => base === h || base.startsWith(h + "/")).sort((a, b) => b.length - a.length)[0];
+    return `<a class="saltar" href="#contenido">Ir al contenido</a>
+      <header class="barra-movil"><button class="solo-icono" data-menu aria-expanded="false" aria-controls="lateral" aria-label="Abrir menú">${icono("menu")}</button><a class="marca" href="#/">${esc(App.config.nombre)}</a></header>
+      <aside id="lateral"><a class="marca" href="#/">${esc(App.config.nombre)}</a>
+        <nav aria-label="Principal">${menus[area].map(([t, h, i]) => `<a href="${h}" ${h.slice(2) === activo ? 'aria-current="page"' : ""}>${icono(i)}${t}</a>`).join("")}</nav>
+        <div class="cuenta"><strong>${esc(sesion.nombre)}</strong><span>${area === "admin" ? "Administrador" : "Estudiante"}</span><button class="enlace" data-salir>Cerrar sesión</button></div></aside>
+      <div class="velo" data-velo></div><main id="contenido">${contenido}</main>`;
+  }
+
+  let turno = 0;
+  async function pintar() {
+    const mio = ++turno;
+    const ruta = decodeURIComponent(location.hash.replace(/^#\/?/, "")).replace(/\/$/, "");
+    let area = ruta.split("/")[0];
+    let sesion = null; let vista;
+    try {
+      sesion = await App.servicios.sesion();
+      if (!sesion) vista = entrada();
+      else if (area !== casa(sesion)) { if (mio === turno) location.replace("#/" + casa(sesion)); return; } // Cada persona, en su área
+      else {
+        let params; let fabrica;
+        for (const [patron, f] of Object.entries(App.vistas)) if ((params = coincide(patron, ruta))) { fabrica = f; break; }
+        vista = fabrica ? await fabrica(params) : { titulo: "No encontrada", html: vacio("Esta página no existe.", `<a class="boton" href="#/${area}">Volver al inicio</a>`) };
+      }
+    } catch (e) {
+      if (e.sinSesion) { sesion = null; vista = entrada(e.message); }
+      else if (!sesion) vista = entrada(e.message);
+      else vista = { titulo: "Aviso", html: vacio(e.message, `<a class="boton" href="#/${area}">Volver al inicio</a>`) };
+    }
+    if (mio !== turno) return; // Llegó otra navegación mientras tanto
+    if (!sesion) area = null;
+    document.querySelectorAll("dialog").forEach((d) => { d.close(); d.remove(); });
+    document.title = `${vista.titulo} | ${App.config.nombre}`;
+    raiz.className = area ? "con-marco" : "";
+    raiz.innerHTML = area ? marco(area, ruta, vista.html, sesion) : vista.html;
+    vista.montar?.(document.getElementById("contenido"));
+    conectarMarco();
+    App.rutaPintada = ruta;
+    document.dispatchEvent(new CustomEvent("pintado"));
+  }
+
+  function conectarMarco() {
+    const boton = raiz.querySelector("[data-menu]");
+    if (!boton) return;
+    const menu = (abrir) => {
+      raiz.classList.toggle("menu-abierto", abrir);
+      boton.setAttribute("aria-expanded", abrir);
+      if (abrir) raiz.querySelector("#lateral nav a").focus();
+    };
+    boton.onclick = () => menu(true);
+    raiz.querySelector("[data-velo]").onclick = () => menu(false);
+    raiz.onkeydown = (e) => { if (e.key === "Escape" && raiz.classList.contains("menu-abierto")) { menu(false); boton.focus(); } };
+    raiz.querySelector(".saltar").onclick = (e) => { e.preventDefault(); raiz.querySelector("h1")?.focus(); };
+    raiz.querySelector("[data-salir]").onclick = async () => { await App.servicios.salir(); location.hash = "#/"; await pintar(); };
+  }
+
+  App.repintar = pintar;
+  addEventListener("hashchange", async () => { await pintar(); scrollTo(0, 0); raiz.querySelector("h1")?.focus({ preventScroll: true }); });
+  pintar();
+})();

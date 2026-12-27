@@ -1,0 +1,174 @@
+// ÚNICA puerta de las pantallas a los datos reales. La seguridad la aplica la base de datos:
+// aquí solo se piden datos y se les da la forma que esperan las vistas.
+(function () {
+  const db = App.supabase;
+  const e = encodeURIComponent;
+  const fallo = (m) => { throw new Error(m); };
+  const texto = (v, que) => String(v || "").trim() || fallo(`Completa el campo «${que}».`);
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const uno = (filas, que) => filas[0] || fallo(`No se encontró ${que}.`);
+  const valido = (id, que) => (/^[0-9a-f-]{36}$/i.test(id) ? id : fallo(`No se encontró ${que}.`));
+  const orden = "order=orden.asc,nombre.asc";
+  const siguiente = (lista) => Math.max(-1, ...lista.map((x) => x.orden)) + 1;
+
+  let perfil = null;
+  const opcionesPorPregunta = new Map(); // id de pregunta -> ids de sus opciones, en el orden mostrado
+
+  const PERSONA = "select=id,nombre,correo,rol,suspendida,creado_en,licencias(tipo,permanente,vence_en),permisos_acceso!permisos_acceso_usuario_id_fkey(materia_id,capitulo_id,unidad_id)";
+  function persona(f) {
+    const l = f.licencias;
+    const vence = l?.vence_en ?? null;
+    return {
+      id: f.id, nombre: f.nombre || f.correo.split("@")[0], correo: f.correo, rol: f.rol, creada: f.creado_en,
+      tipo: l?.tipo ?? null, vence, activa: !f.suspendida,
+      estado: f.suspendida ? "suspendida" : !l ? "sin-licencia" : vence && new Date(vence) < new Date() ? "vencida" : "activa",
+      permisos: f.permisos_acceso.map((p) => (p.materia_id ? { ambito: "materia", id: p.materia_id } : p.capitulo_id ? { ambito: "capitulo", id: p.capitulo_id } : { ambito: "unidad", id: p.unidad_id })),
+    };
+  }
+  const leerPersona = async (id) => persona(uno(await db.leer(`perfiles?id=eq.${valido(id, "la cuenta")}&${PERSONA}`), "la cuenta"));
+
+  const CATALOGO = `select=id,nombre,descripcion,publicada,orden,capitulos(id,nombre,orden,unidades(id,nombre,orden))&${orden}&capitulos.${orden}&capitulos.unidades.${orden}`;
+  async function arbolEstudiante() {
+    const [ms, mias] = await Promise.all([db.leer(`materias?${CATALOGO}`), db.funcion("mis_unidades")]);
+    const info = new Map(mias.map((x) => [x.unidad_id, x]));
+    ms.forEach((m) => m.capitulos.forEach((c) => c.unidades.forEach((u) => {
+      const i = info.get(u.id);
+      Object.assign(u, { preguntas: i?.preguntas ?? 0, acceso: !!i?.acceso, mejor: i?.mejor ?? null });
+    })));
+    return ms;
+  }
+
+  const RUTA_UNIDAD = "select=id,nombre,capitulos(id,nombre,materias(id,nombre))";
+  async function ubicar(id) {
+    const u = uno(await db.leer(`unidades?id=eq.${valido(id, "la unidad")}&${RUTA_UNIDAD}`), "la unidad");
+    return { unidad: { id: u.id, nombre: u.nombre }, capitulo: { id: u.capitulos.id, nombre: u.capitulos.nombre }, materia: u.capitulos.materias };
+  }
+
+  const INTENTO = "select=id,unidad_id,aciertos,total,entregado_en,unidades(nombre,capitulos(nombre))";
+  const intento = (i) => ({ id: i.id, fecha: i.entregado_en, unidadId: i.unidad_id, unidad: i.unidades?.nombre ?? "Unidad no disponible",
+    capitulo: i.unidades?.capitulos?.nombre ?? "Capítulo no disponible", aciertos: i.aciertos, total: i.total, porcentaje: pct(i.aciertos, i.total) });
+  const historial = async () => (await db.leerTodo(`intentos?usuario_id=eq.${db.usuario()}&${INTENTO}&order=entregado_en.desc,id.asc`)).map(intento);
+
+  function agrupar(lista, clave) {
+    const g = new Map();
+    lista.forEach((i) => {
+      const v = g.get(i[clave]) || { nombre: i[clave], aciertos: 0, total: 0 };
+      v.aciertos += i.aciertos;
+      v.total += i.total;
+      g.set(i[clave], v);
+    });
+    return [...g.values()].map((v) => ({ ...v, porcentaje: pct(v.aciertos, v.total) }));
+  }
+  const suma = (lista, k) => lista.reduce((s, i) => s + i[k], 0);
+
+  const guardarLicencia = (id, tipo, vence) => db.funcion("admin_guardar_licencia", { p_usuario: id, p_tipo: tipo, p_vence: vence });
+
+  App.servicios = {
+    // ---- Sesión ----
+    async sesion() {
+      if (!db.usuario()) { perfil = null; return null; }
+      if (perfil?.id !== db.usuario()) perfil = await leerPersona(db.usuario());
+      return perfil;
+    },
+    async entrar(correo, contrasena) {
+      await db.entrar(texto(correo, "Correo"), contrasena || fallo("Completa el campo «Contraseña»."));
+      perfil = null;
+    },
+    async salir() { perfil = null; opcionesPorPregunta.clear(); await db.salir(); },
+
+    // ---- Estudiante ----
+    estudianteActual: () => leerPersona(db.usuario()),
+    materias: arbolEstudiante,
+    async materia(id) { return (await arbolEstudiante()).find((m) => m.id === id) || fallo("No se encontró la materia."); },
+    async cuestionario(unidadId) {
+      const [lugar, mias] = await Promise.all([ubicar(unidadId), db.funcion("mis_unidades")]);
+      if (!mias.find((x) => x.unidad_id === unidadId)?.acceso) fallo("Esta unidad no está incluida en tu acceso.");
+      const ps = await db.leerTodo(`preguntas?unidad_id=eq.${unidadId}&select=id,enunciado,opciones!opciones_pregunta_id_fkey(id,texto,orden)&order=orden.asc,creada_en.asc,id.asc&opciones.order=orden.asc`);
+      ps.forEach((p) => opcionesPorPregunta.set(p.id, p.opciones.map((o) => o.id)));
+      return { ...lugar, preguntas: ps.map((p) => ({ id: p.id, enunciado: p.enunciado, opciones: p.opciones.map((o) => o.texto) })) };
+    },
+    // La calificación ocurre en el servidor. respuestas = { idPregunta: posición elegida }
+    entregar: (unidadId, respuestas) => db.funcion("entregar_cuestionario", { p_unidad: unidadId,
+      p_respuestas: Object.fromEntries(Object.entries(respuestas).map(([p, i]) => [p, opcionesPorPregunta.get(p)?.[i]])) }),
+    async resultado(id) {
+      const [filas, mias] = await Promise.all([
+        db.leer(`intentos?id=eq.${valido(id, "el resultado")}&usuario_id=eq.${db.usuario()}&${INTENTO},respuestas_estudiante(orden,enunciado,opciones,elegida,correcta,explicacion)&respuestas_estudiante.order=orden.asc`),
+        db.funcion("mis_unidades")]);
+      const i = uno(filas, "el resultado");
+      return { ...intento(i), acceso: !!mias.find((x) => x.unidad_id === i.unidad_id)?.acceso, detalle: i.respuestas_estudiante };
+    },
+    historial,
+    async estadisticasPersonales() {
+      const h = await historial();
+      return { intentos: h.length, respondidas: suma(h, "total"), promedio: pct(suma(h, "aciertos"), suma(h, "total")),
+        unidades: new Set(h.map((i) => i.unidadId)).size, evolucion: h.slice(0, 10).reverse(),
+        porCapitulo: agrupar(h, "capitulo").sort((a, b) => b.porcentaje - a.porcentaje) };
+    },
+
+    // ---- Administrador ----
+    async usuarios() { return (await db.leerTodo(`perfiles?rol=eq.estudiante&${PERSONA}&order=creado_en.asc,id.asc`)).map(persona); },
+    usuario: leerPersona,
+    async guardarUsuario(d) {
+      const nombre = texto(d.nombre, "Nombre");
+      if (!["demo", "completa"].includes(d.tipo)) fallo("Elige un tipo de cuenta.");
+      if (!d.permanente && !d.vence) fallo("Elige una fecha de vencimiento o marca la cuenta como permanente.");
+      await db.funcion("admin_guardar_cuenta", { p_usuario: d.id, p_nombre: nombre, p_suspendida: !d.activa });
+      await guardarLicencia(d.id, d.tipo, d.permanente ? null : d.vence);
+    },
+    guardarPermisos: (id, permisos) => db.funcion("admin_guardar_permisos", { p_usuario: id, p_permisos: permisos }),
+    async cambiarVencimiento(id, vence) {
+      const u = await leerPersona(id);
+      if (!u.tipo || !vence) fallo("Edita la cuenta para cambiar su licencia.");
+      await guardarLicencia(id, u.tipo, vence);
+    },
+    async contenido() {
+      const [ms, ps] = await Promise.all([db.leer(`materias?${CATALOGO}`), db.leerTodo("preguntas?select=id,unidad_id&order=id.asc")]);
+      const n = {};
+      ps.forEach((p) => { n[p.unidad_id] = (n[p.unidad_id] || 0) + 1; });
+      ms.forEach((m) => m.capitulos.forEach((c) => c.unidades.forEach((u) => Object.assign(u, { preguntas: n[u.id] || 0, acceso: true, mejor: null }))));
+      return ms;
+    },
+    async guardarMateria(d) {
+      const c = { nombre: texto(d.nombre, "Nombre"), descripcion: String(d.descripcion || "").trim(), publicada: !!d.publicada };
+      if (d.id) return (await db.escribir("PATCH", `materias?id=eq.${d.id}`, c))[0].id;
+      return (await db.escribir("POST", "materias", { ...c, orden: siguiente(await db.leer("materias?select=orden")) }))[0].id;
+    },
+    async guardarCapitulo(d) {
+      const nombre = texto(d.nombre, "Nombre");
+      if (d.id) return (await db.escribir("PATCH", `capitulos?id=eq.${d.id}`, { nombre }))[0].id;
+      return (await db.escribir("POST", "capitulos", { nombre, materia_id: d.materiaId, orden: siguiente(await db.leer(`capitulos?materia_id=eq.${d.materiaId}&select=orden`)) }))[0].id;
+    },
+    async guardarUnidad(d) {
+      const nombre = texto(d.nombre, "Nombre");
+      if (d.id) return (await db.escribir("PATCH", `unidades?id=eq.${d.id}`, { nombre }))[0].id;
+      return (await db.escribir("POST", "unidades", { nombre, capitulo_id: d.capituloId, orden: siguiente(await db.leer(`unidades?capitulo_id=eq.${d.capituloId}&select=orden`)) }))[0].id;
+    },
+    async preguntas(unidadId) {
+      const [lugar, ps] = await Promise.all([ubicar(unidadId), db.leerTodo(`preguntas?unidad_id=eq.${e(unidadId)}&select=id,enunciado,opciones!opciones_pregunta_id_fkey(id,texto,orden),claves_respuesta!claves_respuesta_pregunta_id_fkey(opcion_id,explicacion)&order=orden.asc,creada_en.asc,id.asc&opciones.order=orden.asc`)]);
+      return { ...lugar, preguntas: ps.map((p) => ({ id: p.id, unidadId, enunciado: p.enunciado, opciones: p.opciones.map((o) => o.texto),
+        correcta: p.opciones.findIndex((o) => o.id === p.claves_respuesta?.opcion_id), explicacion: p.claves_respuesta?.explicacion ?? "" })) };
+    },
+    guardarPregunta(d) {
+      return db.funcion("admin_guardar_pregunta", { p_id: d.id ?? null, p_unidad: d.unidadId, p_enunciado: texto(d.enunciado, "Enunciado"),
+        p_opciones: d.opciones.map((o) => texto(o, "Opciones")), p_correcta: d.correcta, p_explicacion: d.explicacion || "" });
+    },
+    async eliminarPregunta(id) { await db.escribir("DELETE", `preguntas?id=eq.${e(id)}`); },
+    async estadisticasGenerales() {
+      const [us, ps, filas] = await Promise.all([this.usuarios(), db.leerTodo("preguntas?select=id&order=id.asc"),
+        db.leerTodo(`intentos?${INTENTO},perfiles(nombre,correo)&order=entregado_en.desc,id.asc`)]);
+      const is = filas.map((f) => ({ ...intento(f), usuario: f.perfiles?.nombre || f.perfiles?.correo || "" }));
+      const hoy = new Date();
+      const cuenta = (f) => us.filter(f).length;
+      return {
+        usuarios: us.length, activas: cuenta((u) => u.estado === "activa"), demo: cuenta((u) => u.tipo === "demo"), completas: cuenta((u) => u.tipo === "completa"),
+        preguntas: ps.length, intentos: is.length, promedio: pct(suma(is, "aciertos"), suma(is, "total")),
+        semanas: Array.from({ length: 8 }, (_, k) => {
+          const hasta = new Date(hoy - (7 - k) * 6048e5);
+          const desde = new Date(hasta - 6048e5);
+          return { fecha: hasta.toISOString(), valor: is.filter((i) => new Date(i.fecha) > desde && (k === 7 || new Date(i.fecha) <= hasta)).length };
+        }),
+        porUnidad: agrupar(is, "unidad").sort((a, b) => a.porcentaje - b.porcentaje), recientes: is.slice(0, 5),
+      };
+    },
+  };
+})();
