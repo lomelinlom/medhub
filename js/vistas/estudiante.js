@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo, plegable, porTema, botonesPlegar, conectarPlegar, puntos } = App.ui;
+  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo, plegable, porTema, botonesPlegar, conectarPlegar, puntos, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica } = App.ui;
   const api = () => App.servicios; // Se lee al usarse, para poder sustituir el servicio
   const v = App.vistas;
   const unidadesDe = (m) => m.capitulos.flatMap((c) => c.unidades);
@@ -36,10 +36,9 @@
   };
 
   const filaUnidad = (u) => {
-    const info = plural(u.preguntas, "pregunta", "preguntas");
     if (!u.acceso) return `<li><div class="fila bloqueada"><span><strong>${esc(u.nombre)}</strong></span><span>Bloqueada</span>${icono("candado")}</div></li>`;
     if (!u.preguntas) return `<li><a class="fila" href="#/estudiante/cuestionario/${esc(u.id)}"><span><strong>${esc(u.nombre)}</strong><small>Sin preguntas todavía</small></span>${icono("flecha")}</a></li>`;
-    return `<li><a class="fila" href="#/estudiante/cuestionario/${esc(u.id)}"><span><strong>${esc(u.nombre)}</strong><small>${info}</small></span><span>${u.mejor === null ? "Sin practicar" : `Mejor: ${u.mejor}%`}</span>${icono("flecha")}</a></li>`;
+    return `<li><a class="fila" href="#/estudiante/cuestionario/${esc(u.id)}"><span><strong>${esc(u.nombre)}</strong><small>${cantidad(u)}</small></span><span>${u.mejor === null ? "Sin practicar" : `Mejor: ${u.mejor}%`}</span>${icono("flecha")}</a></li>`;
   };
 
   const notaAcceso = (us) => { const n = us.filter((u) => u.acceso).length; return n === us.length ? plural(n, "subtema", "subtemas") : n ? `${n} de ${us.length} disponibles` : "Bloqueado"; };
@@ -54,8 +53,8 @@
   v["estudiante/materias/:materia"] = async (p) => {
     const m = await materiaPublicada(p.materia);
     return { titulo: m.nombre, html: migas([["Materias", "#/estudiante/materias"]]) + titulo(m.nombre, m.descripcion)
-      + (m.capitulos.length ? botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, notaAcceso(c.unidades), temas(c))).join("") : vacio("Esta materia aún no tiene capítulos.")),
-      montar(raiz) { if (m.capitulos.length) conectarPlegar(raiz); } };
+      + (m.capitulos.length ? interruptorClinica() + botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, notaAcceso(c.unidades), temas(c))).join("") : vacio("Esta materia aún no tiene capítulos.")),
+      montar(raiz) { if (m.capitulos.length) { conectarPlegar(raiz); conectarClinica(raiz); } } };
   };
 
   v["estudiante/materias/:materia/:capitulo"] = async (p) => {
@@ -73,15 +72,17 @@
     if (!q.preguntas.length) return { titulo: q.unidad.nombre, html: cabecera + titulo(q.unidad.nombre, q.unidad.tema)
       + (q.unidad.detalle ? `<section><h2>Contenido</h2>${puntos(q.unidad.detalle)}</section>` : "") + vacio("Esta unidad todavía no tiene preguntas.", `<a class="boton sutil" href="${esc(volver)}">Volver al temario</a>`) };
 
-    return { titulo: q.unidad.nombre, html: `<div class="cuestionario">${cabecera}<h1 tabindex="-1">${esc(q.unidad.nombre)}</h1><div data-zona></div></div>`,
+    return { titulo: q.unidad.nombre, html: `<div class="cuestionario">${cabecera}<h1 tabindex="-1">${esc(q.unidad.nombre)}</h1>${q.preguntas.some((x) => x.clinica) ? interruptorClinica() : ""}<div data-zona></div></div>`,
       montar(raiz) {
         const zona = raiz.querySelector("[data-zona]");
-        const respuestas = {};
-        const total = q.preguntas.length;
+        const vistas = { ...q.vistas }; // Preguntas ya explicadas: su respuesta no se puede cambiar
+        const respuestas = Object.fromEntries(Object.entries(vistas).map(([id, s]) => [id, s.elegida]));
+        const elegir = () => q.preguntas.filter((x) => conClinica() || !x.clinica);
+        let lista = elegir();
         let n = 0;
 
         const terminar = async () => {
-          const id = await api().entregar(q.unidad.id, respuestas);
+          const id = await api().entregar(q.unidad.id, Object.fromEntries(lista.filter((x) => x.id in respuestas).map((x) => [x.id, respuestas[x.id]])), conClinica());
           location.hash = `#/estudiante/resultados/${id}`;
         };
         const terminarDirecto = async (boton) => {
@@ -89,26 +90,43 @@
           try { await terminar(); } catch (x) { aviso(x.message); boton.disabled = false; }
         };
         const intentarTerminar = (boton) => {
-          const faltan = total - Object.keys(respuestas).length;
+          const faltan = lista.filter((x) => !(x.id in respuestas)).length;
           if (!faltan) return terminarDirecto(boton);
           dialogo({ titulo: "¿Terminar el cuestionario?", aceptar: "Terminar", alGuardar: terminar,
             cuerpo: `<p>${faltan === 1 ? "Queda 1 pregunta sin responder y contará" : `Quedan ${faltan} preguntas sin responder y contarán`} como incorrecta${faltan === 1 ? "" : "s"}.</p>` });
         };
-        const numeros = () => q.preguntas.map((x, i) => `<button type="button" data-ir="${i}" class="${x.id in respuestas ? "respondida" : ""}" ${i === n ? 'aria-current="step"' : ""} aria-label="Pregunta ${i + 1}${x.id in respuestas ? ", respondida" : ""}">${i + 1}</button>`).join("");
+        const numeros = () => lista.map((x, i) => `<button type="button" data-ir="${i}" class="${x.id in respuestas ? "respondida" : ""}" ${i === n ? 'aria-current="step"' : ""} aria-label="Pregunta ${i + 1}${x.id in respuestas ? ", respondida" : ""}">${i + 1}</button>`).join("");
         const conectarNumeros = () => zona.querySelectorAll("[data-ir]").forEach((b) => { b.onclick = () => { n = +b.dataset.ir; pintar(true); }; });
 
         function pintar(enfocar) {
-          const x = q.preguntas[n];
-          zona.innerHTML = `<p style="color:var(--suave);margin-top:6px">Pregunta ${n + 1} de ${total}</p><div class="progreso"><i style="width:${((n + 1) / total) * 100}%"></i></div>
-            <fieldset><legend tabindex="-1">${esc(x.enunciado)}</legend>${x.opciones.map((o, i) => `<label class="respuesta"><input type="radio" name="r" value="${i}" ${respuestas[x.id] === i ? "checked" : ""}><span>${esc(o)}</span></label>`).join("")}</fieldset>
+          const total = lista.length;
+          if (!total) { zona.innerHTML = vacio("Este apartado solo tiene preguntas de clínica. Enciende «Clínica» para verlas."); return; }
+          const x = lista[n];
+          const s = vistas[x.id];
+          const clase = (i) => (s ? (i === s.correcta ? "acierto" : i === s.elegida ? "fallo" : "") : "");
+          const nota = (i) => (!s ? "" : i === s.correcta ? "<small>Correcta</small>" : i === s.elegida ? "<small>Tu respuesta</small>" : "");
+          zona.innerHTML = `<p style="color:var(--suave);margin-top:6px">Pregunta ${n + 1} de ${total} ${marcaClinica(x.clinica)}</p><div class="progreso"><i style="width:${((n + 1) / total) * 100}%"></i></div>
+            <fieldset><legend tabindex="-1">${esc(x.enunciado)}</legend>${x.opciones.map((o, i) => `<label class="respuesta ${clase(i)}"><input type="radio" name="r" value="${i}" ${respuestas[x.id] === i ? "checked" : ""} ${s ? "disabled" : ""}><span>${esc(o)}</span>${nota(i)}</label>`).join("")}</fieldset>
+            <div class="explicar" aria-live="polite">${s ? `<h2 tabindex="-1">Explicación</h2>${explicacion(s.explicacion)}` : `<button type="button" class="boton sutil" data-explicar ${x.id in respuestas ? "" : "disabled"}>Explicar</button><small>Responde primero. Al ver la explicación, tu respuesta ya no se puede cambiar.</small>`}</div>
             <div class="acciones"><button class="boton sutil" data-antes ${n ? "" : "disabled"}>Anterior</button><button class="boton" data-despues>${n === total - 1 ? "Terminar" : "Siguiente"}</button></div>
             <nav class="numeros" aria-label="Preguntas">${numeros()}</nav>`;
-          zona.querySelectorAll("input").forEach((r) => { r.onchange = () => { respuestas[x.id] = +r.value; zona.querySelector(".numeros").innerHTML = numeros(); conectarNumeros(); }; });
+          zona.querySelectorAll("input").forEach((r) => { r.onchange = () => { respuestas[x.id] = +r.value; zona.querySelector("[data-explicar]").disabled = false; zona.querySelector(".numeros").innerHTML = numeros(); conectarNumeros(); }; });
+          const explicar = zona.querySelector("[data-explicar]");
+          if (explicar) explicar.onclick = async () => {
+            explicar.disabled = true;
+            zona.querySelectorAll("input").forEach((r) => { r.disabled = true; });
+            try {
+              vistas[x.id] = await api().explicar(x.id, respuestas[x.id]);
+              respuestas[x.id] = vistas[x.id].elegida;
+              if (lista[n] === x) { pintar(); zona.querySelector(".explicar h2").focus(); }
+            } catch (y) { aviso(y.message); if (lista[n] === x) pintar(); }
+          };
           zona.querySelector("[data-antes]").onclick = () => { n--; pintar(true); };
           zona.querySelector("[data-despues]").onclick = (e) => { if (n === total - 1) intentarTerminar(e.currentTarget); else { n++; pintar(true); } };
           conectarNumeros();
           if (enfocar) zona.querySelector("legend").focus();
         }
+        if (raiz.querySelector("[data-clinica]")) conectarClinica(raiz, () => { const actual = lista[n]; lista = elegir(); n = Math.max(0, lista.indexOf(actual)); pintar(); });
         pintar();
       } };
   };
@@ -121,8 +139,8 @@
       <section><h2>Revisión</h2>${r.detalle.length ? "" : vacio("La revisión solo está disponible mientras tu cuenta esté vigente.")}<ol class="revision">${r.detalle.map((d, i) => {
         const bien = d.elegida === d.correcta;
         return `<li><p class="marca-resultado ${bien ? "correcta" : "incorrecta"}">${icono(bien ? "si" : "cerrar")}${bien ? "Correcta" : d.elegida === null ? "Sin responder" : "Incorrecta"}</p>
-          <h3>${i + 1}. ${esc(d.enunciado)}</h3>${bien || d.elegida === null ? "" : `<p>Tu respuesta: ${esc(d.opciones[d.elegida])}</p>`}
-          <p>Respuesta correcta: <strong>${esc(d.opciones[d.correcta])}</strong></p>${d.explicacion ? `<p class="explica">${esc(d.explicacion)}</p>` : ""}</li>`;
+          ${marcaClinica(d.clinica)}<h3>${i + 1}. ${esc(d.enunciado)}</h3>${bien || d.elegida === null ? "" : `<p>Tu respuesta: ${esc(d.opciones[d.elegida])}</p>`}
+          <p>Respuesta correcta: <strong>${esc(d.opciones[d.correcta])}</strong></p>${d.explicacion ? `<details class="explicar"><summary class="boton sutil">Explicar</summary>${explicacion(d.explicacion)}</details>` : ""}</li>`;
       }).join("")}</ol></section>` };
   };
 

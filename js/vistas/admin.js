@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, botonesPlegar, conectarPlegar } = App.ui;
+  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion } = App.ui;
   const api = () => App.servicios;
   const v = App.vistas;
   const persona = (u) => `<span><a class="enlace" href="#/admin/usuarios/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`;
@@ -180,7 +180,7 @@
       montar(raiz) { raiz.querySelector("[data-nueva]").onclick = () => editarMateria(); } };
   };
 
-  const filaContenido = (x) => `<li><div class="fila"><span><strong>${esc(x.nombre)}</strong><small>${plural(x.preguntas, "pregunta", "preguntas")}${x.demo ? ", incluida en Demo" : ""}</small></span><button class="enlace" data-eu="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button><a class="enlace" href="#/admin/preguntas/${esc(x.id)}" aria-label="Preguntas de ${esc(x.nombre)}">Preguntas</a></div></li>`;
+  const filaContenido = (x) => `<li><div class="fila"><span><strong>${esc(x.nombre)}</strong><small>${cantidad(x)}${x.demo ? ", incluida en Demo" : ""}</small></span><button class="enlace" data-eu="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button><a class="enlace" href="#/admin/preguntas/${esc(x.id)}" aria-label="Preguntas de ${esc(x.nombre)}">Preguntas</a></div></li>`;
 
   v["admin/contenido/:materia"] = async (p) => {
     const m = (await api().contenido()).find((x) => x.id === p.materia);
@@ -202,14 +202,15 @@
       } };
   };
 
-  function editarPregunta(unidadId, q = { enunciado: "", opciones: ["", "", "", ""], correcta: -1, explicacion: "" }) {
+  function editarPregunta(unidadId, q = { enunciado: "", opciones: ["", "", "", "", ""], correcta: -1, explicacion: "", clinica: false }) {
     dialogo({ titulo: q.id ? "Editar pregunta" : "Nueva pregunta", aceptar: "Guardar pregunta",
       cuerpo: campo("Enunciado", `<textarea name="enunciado">${esc(q.enunciado)}</textarea>`)
         + `<fieldset><legend style="font-size:1rem;margin-bottom:10px">Opciones: marca la correcta</legend><div style="display:grid;gap:10px">${q.opciones.map((o, i) => `<div class="opcion-editar"><input type="radio" name="correcta" value="${i}" aria-label="Opción ${i + 1} es la correcta" ${q.correcta === i ? "checked" : ""}><input name="opcion" aria-label="Opción ${i + 1}" value="${esc(o)}"></div>`).join("")}</div></fieldset>`
-        + campo("Explicación", `<textarea name="explicacion">${esc(q.explicacion)}</textarea>`, "Opcional. Se muestra al revisar el resultado."),
+        + campo("Explicación", `<textarea name="explicacion">${esc(q.explicacion)}</textarea>`, "Se muestra al pulsar «Explicar». Escribe un paso por línea.")
+        + `<label class="marcar"><input type="checkbox" name="clinica" ${q.clinica ? "checked" : ""}><span>Es una pregunta de clínica</span></label>`,
       alGuardar: async (f) => {
         const c = f.querySelector("[name=correcta]:checked");
-        await api().guardarPregunta({ id: q.id, unidadId, enunciado: f.enunciado.value, explicacion: f.explicacion.value, correcta: c ? +c.value : -1, opciones: [...f.querySelectorAll("[name=opcion]")].map((x) => x.value) });
+        await api().guardarPregunta({ id: q.id, unidadId, enunciado: f.enunciado.value, explicacion: f.explicacion.value, clinica: f.clinica.checked, correcta: c ? +c.value : -1, opciones: [...f.querySelectorAll("[name=opcion]")].map((x) => x.value) });
         await App.repintar(); aviso("Pregunta guardada");
       } });
   }
@@ -217,8 +218,8 @@
   v["admin/preguntas/:unidad"] = async (p) => {
     const d = await api().preguntas(p.unidad);
     return { titulo: `Preguntas de ${d.unidad.nombre}`, html: migas([["Materias y preguntas", "#/admin/contenido"], [d.materia.nombre, `#/admin/contenido/${d.materia.id}`]])
-      + titulo(d.unidad.nombre, `${d.capitulo.nombre}, ${plural(d.preguntas.length, "pregunta", "preguntas")}`, '<button class="boton" data-nueva>Nueva pregunta</button>')
-      + (d.preguntas.length ? `<ol class="revision">${d.preguntas.map((q, i) => `<li><h3>${i + 1}. ${esc(q.enunciado)}</h3><p>Respuesta correcta: <strong>${esc(q.opciones[q.correcta])}</strong></p><p class="explica">Otras opciones: ${esc(q.opciones.filter((_, k) => k !== q.correcta).join(", "))}</p>
+      + titulo(d.unidad.nombre, `${d.capitulo.nombre}, ${cantidad({ preguntas: d.preguntas.length, clinicas: d.preguntas.filter((x) => x.clinica).length })}`, '<button class="boton" data-nueva>Nueva pregunta</button>')
+      + (d.preguntas.length ? `<ol class="revision">${d.preguntas.map((q, i) => `<li>${marcaClinica(q.clinica)}<h3>${i + 1}. ${esc(q.enunciado)}</h3><p>Respuesta correcta: <strong>${esc(q.opciones[q.correcta])}</strong></p><p class="explica">Otras opciones: ${esc(q.opciones.filter((_, k) => k !== q.correcta).join("; "))}</p>${q.explicacion ? `<details class="explicar"><summary class="boton sutil">Explicar</summary>${explicacion(q.explicacion)}</details>` : ""}
         <div class="acciones"><button class="enlace" data-e="${esc(q.id)}" aria-label="Editar pregunta ${i + 1}">Editar</button><button class="enlace" data-x="${esc(q.id)}" aria-label="Eliminar pregunta ${i + 1}">Eliminar</button></div></li>`).join("")}</ol>` : vacio("Esta unidad todavía no tiene preguntas.")),
       montar(raiz) {
         const q = (id) => d.preguntas.find((x) => x.id === id);
