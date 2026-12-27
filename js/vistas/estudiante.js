@@ -65,6 +65,28 @@
       + temas(c) };
   };
 
+  // Figura a la derecha de la respuesta; al tocarla se abre en grande
+  const lamina = (l) => `<figure class="lamina"><button type="button" aria-label="Ver en grande: ${esc(l.titulo)}" disabled><img alt="${esc(l.titulo)}" hidden><span>Cargando imagen…</span></button><figcaption>${esc(l.titulo)}</figcaption></figure>`;
+  async function conectarLamina(zona, l) {
+    const b = zona.querySelector(".lamina button");
+    const [img, nota] = b.children;
+    try {
+      img.src = await api().lamina(l.archivo);
+      img.hidden = false; nota.remove(); b.disabled = false;
+    } catch (x) { nota.textContent = x.message; return; }
+    b.onclick = () => {
+      const d = document.createElement("dialog");
+      d.className = "lamina-grande";
+      d.setAttribute("aria-label", l.titulo);
+      d.innerHTML = `<button type="button" class="boton sutil">Cerrar</button><div><img src="${esc(img.src)}" alt="${esc(l.titulo)}"></div>`;
+      d.addEventListener("close", () => d.remove());
+      d.onclick = (e) => { if (e.target === d) d.close(); };
+      d.querySelector("button").onclick = () => d.close();
+      document.body.append(d);
+      d.showModal();
+    };
+  }
+
   v["estudiante/cuestionario/:unidad"] = async (p) => {
     const q = await api().cuestionario(p.unidad);
     const volver = `#/estudiante/materias/${q.materia.id}`;
@@ -106,10 +128,12 @@
           const clase = (i) => (s ? (i === s.correcta ? "acierto" : i === s.elegida ? "fallo" : "") : "");
           const nota = (i) => (!s ? "" : i === s.correcta ? "<small>Correcta</small>" : i === s.elegida ? "<small>Tu respuesta</small>" : "");
           zona.innerHTML = `<p style="color:var(--suave);margin-top:6px">Pregunta ${n + 1} de ${total} ${marcaClinica(x.clinica)}</p><div class="progreso"><i style="width:${((n + 1) / total) * 100}%"></i></div>
-            <fieldset><legend tabindex="-1">${esc(x.enunciado)}</legend>${x.opciones.map((o, i) => `<button type="button" class="respuesta ${clase(i)}" data-opcion="${i}" ${s ? "disabled" : ""}><span>${esc(o)}</span>${nota(i)}</button>`).join("")}</fieldset>
-            <div class="explicar">${s ? `<h2 tabindex="-1" class="marca-resultado ${s.elegida === s.correcta ? "correcta" : "incorrecta"}">${icono(s.elegida === s.correcta ? "si" : "cerrar")}${s.elegida === s.correcta ? "Correcta" : "Incorrecta"}</h2>${explicacion(s.explicacion)}` : ""}</div>
+            <div class="pregunta ${s?.lamina ? "con-lamina" : ""}"><div><fieldset><legend tabindex="-1">${esc(x.enunciado)}</legend>${x.opciones.map((o, i) => `<button type="button" class="respuesta ${clase(i)}" data-opcion="${i}" ${s ? "disabled" : ""}><span>${esc(o)}</span>${nota(i)}</button>`).join("")}</fieldset>
+            <div class="explicar">${s ? `<h2 tabindex="-1" class="marca-resultado ${s.elegida === s.correcta ? "correcta" : "incorrecta"}">${icono(s.elegida === s.correcta ? "si" : "cerrar")}${s.elegida === s.correcta ? "Correcta" : "Incorrecta"}</h2>${explicacion(s.explicacion)}` : ""}</div></div>${s?.lamina ? lamina(s.lamina) : ""}</div>
             <div class="acciones"><button class="boton sutil" data-antes ${n ? "" : "disabled"}>Anterior</button><button class="boton" data-despues>${n === total - 1 ? "Terminar" : "Siguiente"}</button></div>
             <nav class="numeros" aria-label="Preguntas">${numeros()}</nav>`;
+          raiz.querySelector(".cuestionario").classList.toggle("ancho", !!s?.lamina);
+          if (s?.lamina) conectarLamina(zona, s.lamina);
           // Al elegir, el servidor deja fija la respuesta y devuelve la solución
           const opciones = zona.querySelectorAll("[data-opcion]");
           opciones.forEach((b) => { b.onclick = async () => {

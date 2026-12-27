@@ -66,7 +66,8 @@
         ${campo("Tipo de cuenta", `<select name="tipo"><option value="demo" ${u.tipo !== "completa" ? "selected" : ""}>Demo</option><option value="completa" ${u.tipo === "completa" ? "selected" : ""}>Completa</option></select>`, AYUDA_TIPO)}
         ${campo("Vencimiento", `<input name="vence" type="date" value="${aInput(u.vence)}" ${permanente ? "disabled" : ""}>`)}
         <label class="marcar"><input type="checkbox" name="permanente" ${permanente ? "checked" : ""}>Cuenta permanente, sin vencimiento</label>
-        <label class="marcar"><input type="checkbox" name="activa" ${u.activa ? "checked" : ""}>Cuenta habilitada</label><p class="error" role="alert"></p>
+        <label class="marcar"><input type="checkbox" name="activa" ${u.activa ? "checked" : ""}>Cuenta habilitada</label>
+        <label class="marcar"><input type="checkbox" name="laminas" ${u.laminas ? "checked" : ""}>Ver las figuras del libro al responder</label><p class="error" role="alert"></p>
         <div class="acciones"><button class="boton">Guardar cambios</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a></div></form>`,
       montar(raiz) {
         const f = raiz.querySelector("form");
@@ -74,7 +75,7 @@
         f.onsubmit = async (e) => {
           e.preventDefault();
           try {
-            await api().guardarUsuario({ id: u.id, nombre: f.nombre.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value), activa: f.activa.checked });
+            await api().guardarUsuario({ id: u.id, nombre: f.nombre.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value), activa: f.activa.checked, laminas: f.laminas.checked });
             location.hash = u.permisos.length || f.tipo.value === "demo" ? "#/admin/usuarios" : `#/admin/usuarios/${u.id}/permisos`;
             aviso("Cambios guardados");
           } catch (x) { f.querySelector(".error").textContent = x.message; }
