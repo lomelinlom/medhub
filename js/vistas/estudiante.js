@@ -1,0 +1,139 @@
+(function () {
+  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo } = App.ui;
+  const api = () => App.servicios; // Se lee al usarse, para poder sustituir el servicio
+  const v = App.vistas;
+  const unidadesDe = (m) => m.capitulos.flatMap((c) => c.unidades);
+  const avance = (us) => `${us.filter((u) => u.mejor !== null).length} de ${plural(us.length, "unidad practicada", "unidades practicadas")}`;
+
+  const filaIntento = (i) => `<li><a class="fila" href="#/estudiante/resultados/${esc(i.id)}"><span><strong>${esc(i.unidad)}</strong><small>${esc(i.capitulo)}, ${fecha(i.fecha)}</small></span><span>${i.aciertos}/${i.total}</span>${icono("flecha")}</a></li>`;
+
+  v["estudiante"] = async () => {
+    const [u, ms, hist, est] = await Promise.all([api().estudianteActual(), api().materias(), api().historial(), api().estadisticasPersonales()]);
+    const disponibles = ms.flatMap(unidadesDe).filter((x) => x.acceso && x.preguntas);
+    // Prioriza lo que falta practicar y después la puntuación más baja
+    const siguiente = [...disponibles].sort((a, b) => (a.mejor ?? -1) - (b.mejor ?? -1))[0];
+    const avisoCuenta = u.estado === "suspendida" ? "Tu cuenta está suspendida. Consulta al administrador."
+      : u.estado === "vencida" ? "Tu acceso venció. Consulta al administrador para renovarlo."
+      : u.estado === "sin-licencia" ? "Tu cuenta todavía no tiene una licencia. Consulta al administrador." : "";
+    return { titulo: "Inicio", html: titulo(`Hola, ${u.nombre.split(" ")[0]}`, u.tipo ? `Cuenta ${tipo(u.tipo)}. ${vigencia(u)}.` : "")
+      + (avisoCuenta ? `<p class="error">${avisoCuenta}</p>` : siguiente
+        ? `<div class="fila"><span><small>Te recomendamos</small><strong style="font-size:1.35rem">${esc(siguiente.nombre)}</strong><small>${siguiente.mejor === null ? "Aún no la has practicado" : `Tu mejor resultado: ${siguiente.mejor}%`}</small></span><a class="boton" href="#/estudiante/cuestionario/${esc(siguiente.id)}">Practicar</a></div>`
+        : vacio("Todavía no tienes unidades asignadas."))
+      + `<section><h2>Tu progreso</h2>${cifras([["Unidades disponibles", disponibles.length], ["Cuestionarios", est.intentos], ["Aciertos", est.respondidas ? est.promedio + "%" : "Sin datos"]])}</section>
+      <section><h2>Actividad reciente</h2>${hist.length ? `<ul class="lista">${hist.slice(0, 3).map(filaIntento).join("")}</ul>` : vacio("Aquí verás tus cuestionarios terminados.")}</section>` };
+  };
+
+  v["estudiante/materias"] = async () => {
+    const ms = await api().materias();
+    return { titulo: "Materias", html: titulo("Materias", "Elige una materia para ver sus capítulos.")
+      + `<ul class="lista">${ms.map((m) => {
+        const us = unidadesDe(m);
+        if (!m.publicada) return `<li><div class="fila bloqueada"><span><strong>${esc(m.nombre)}</strong><small>${esc(m.descripcion)}</small></span><span>Próximamente</span></div></li>`;
+        return `<li><a class="fila" href="#/estudiante/materias/${esc(m.id)}"><span><strong>${esc(m.nombre)}</strong><small>${esc(m.descripcion)}</small><small>${avance(us)}</small></span>${icono(us.some((x) => x.acceso) ? "flecha" : "candado")}</a></li>`;
+      }).join("")}</ul>` };
+  };
+
+  const filaUnidad = (u) => {
+    const info = plural(u.preguntas, "pregunta", "preguntas");
+    if (!u.acceso) return `<li><div class="fila bloqueada"><span><strong>${esc(u.nombre)}</strong><small>${info}</small></span><span>Bloqueada</span>${icono("candado")}</div></li>`;
+    if (!u.preguntas) return `<li><div class="fila bloqueada"><span><strong>${esc(u.nombre)}</strong><small>Sin preguntas todavía</small></span></div></li>`;
+    return `<li><a class="fila" href="#/estudiante/cuestionario/${esc(u.id)}"><span><strong>${esc(u.nombre)}</strong><small>${info}</small></span><span>${u.mejor === null ? "Sin practicar" : `Mejor: ${u.mejor}%`}</span>${icono("flecha")}</a></li>`;
+  };
+
+  async function materiaPublicada(id) {
+    const m = await api().materia(id);
+    if (!m.publicada) throw new Error("Esta materia todavía no está disponible.");
+    return m;
+  }
+
+  v["estudiante/materias/:materia"] = async (p) => {
+    const m = await materiaPublicada(p.materia);
+    return { titulo: m.nombre, html: migas([["Materias", "#/estudiante/materias"]]) + titulo(m.nombre, m.descripcion)
+      + (m.capitulos.length ? m.capitulos.map((c) => `<section><h2><a class="enlace" href="#/estudiante/materias/${esc(m.id)}/${esc(c.id)}">${esc(c.nombre)}</a></h2>
+        ${c.unidades.length ? `<ul class="lista">${c.unidades.map(filaUnidad).join("")}</ul>` : vacio("Este capítulo aún no tiene unidades.")}</section>`).join("") : vacio("Esta materia aún no tiene capítulos.")) };
+  };
+
+  v["estudiante/materias/:materia/:capitulo"] = async (p) => {
+    const m = await materiaPublicada(p.materia);
+    const c = m.capitulos.find((x) => x.id === p.capitulo);
+    if (!c) throw new Error("No se encontró el capítulo.");
+    return { titulo: c.nombre, html: migas([["Materias", "#/estudiante/materias"], [m.nombre, `#/estudiante/materias/${m.id}`]]) + titulo(c.nombre, avance(c.unidades))
+      + (c.unidades.length ? `<ul class="lista">${c.unidades.map(filaUnidad).join("")}</ul>` : vacio("Este capítulo aún no tiene unidades.")) };
+  };
+
+  v["estudiante/cuestionario/:unidad"] = async (p) => {
+    const q = await api().cuestionario(p.unidad);
+    const volver = `#/estudiante/materias/${q.materia.id}`;
+    const cabecera = migas([[q.materia.nombre, volver], [q.capitulo.nombre, `${volver}/${q.capitulo.id}`]]);
+    if (!q.preguntas.length) return { titulo: q.unidad.nombre, html: cabecera + titulo(q.unidad.nombre) + vacio("Esta unidad todavía no tiene preguntas.") };
+
+    return { titulo: q.unidad.nombre, html: `<div class="cuestionario">${cabecera}<h1 tabindex="-1">${esc(q.unidad.nombre)}</h1><div data-zona></div></div>`,
+      montar(raiz) {
+        const zona = raiz.querySelector("[data-zona]");
+        const respuestas = {};
+        const total = q.preguntas.length;
+        let n = 0;
+
+        const terminar = async () => {
+          const id = await api().entregar(q.unidad.id, respuestas);
+          location.hash = `#/estudiante/resultados/${id}`;
+        };
+        const terminarDirecto = async (boton) => {
+          boton.disabled = true;
+          try { await terminar(); } catch (x) { aviso(x.message); boton.disabled = false; }
+        };
+        const intentarTerminar = (boton) => {
+          const faltan = total - Object.keys(respuestas).length;
+          if (!faltan) return terminarDirecto(boton);
+          dialogo({ titulo: "¿Terminar el cuestionario?", aceptar: "Terminar", alGuardar: terminar,
+            cuerpo: `<p>${faltan === 1 ? "Queda 1 pregunta sin responder y contará" : `Quedan ${faltan} preguntas sin responder y contarán`} como incorrecta${faltan === 1 ? "" : "s"}.</p>` });
+        };
+        const numeros = () => q.preguntas.map((x, i) => `<button type="button" data-ir="${i}" class="${x.id in respuestas ? "respondida" : ""}" ${i === n ? 'aria-current="step"' : ""} aria-label="Pregunta ${i + 1}${x.id in respuestas ? ", respondida" : ""}">${i + 1}</button>`).join("");
+        const conectarNumeros = () => zona.querySelectorAll("[data-ir]").forEach((b) => { b.onclick = () => { n = +b.dataset.ir; pintar(true); }; });
+
+        function pintar(enfocar) {
+          const x = q.preguntas[n];
+          zona.innerHTML = `<p style="color:var(--suave);margin-top:6px">Pregunta ${n + 1} de ${total}</p><div class="progreso"><i style="width:${((n + 1) / total) * 100}%"></i></div>
+            <fieldset><legend tabindex="-1">${esc(x.enunciado)}</legend>${x.opciones.map((o, i) => `<label class="respuesta"><input type="radio" name="r" value="${i}" ${respuestas[x.id] === i ? "checked" : ""}><span>${esc(o)}</span></label>`).join("")}</fieldset>
+            <div class="acciones"><button class="boton sutil" data-antes ${n ? "" : "disabled"}>Anterior</button><button class="boton" data-despues>${n === total - 1 ? "Terminar" : "Siguiente"}</button></div>
+            <nav class="numeros" aria-label="Preguntas">${numeros()}</nav>`;
+          zona.querySelectorAll("input").forEach((r) => { r.onchange = () => { respuestas[x.id] = +r.value; zona.querySelector(".numeros").innerHTML = numeros(); conectarNumeros(); }; });
+          zona.querySelector("[data-antes]").onclick = () => { n--; pintar(true); };
+          zona.querySelector("[data-despues]").onclick = (e) => { if (n === total - 1) intentarTerminar(e.currentTarget); else { n++; pintar(true); } };
+          conectarNumeros();
+          if (enfocar) zona.querySelector("legend").focus();
+        }
+        pintar();
+      } };
+  };
+
+  v["estudiante/resultados/:id"] = async (p) => {
+    const r = await api().resultado(p.id);
+    return { titulo: "Resultado", html: migas([["Historial", "#/estudiante/historial"]]) + titulo(r.unidad, `${r.capitulo}, ${fecha(r.fecha)}`)
+      + `<p class="puntaje">${r.porcentaje}%</p><p style="margin:12px 0 24px">${r.aciertos} de ${plural(r.total, "respuesta correcta", "respuestas correctas")}</p>
+      <div class="acciones">${r.acceso ? `<a class="boton" href="#/estudiante/cuestionario/${esc(r.unidadId)}">Repetir</a>` : ""}<a class="boton sutil" href="#/estudiante/materias">Ver materias</a></div>
+      <section><h2>Revisión</h2>${r.detalle.length ? "" : vacio("La revisión solo está disponible mientras tu cuenta esté vigente.")}<ol class="revision">${r.detalle.map((d, i) => {
+        const bien = d.elegida === d.correcta;
+        return `<li><p class="marca-resultado ${bien ? "correcta" : "incorrecta"}">${icono(bien ? "si" : "cerrar")}${bien ? "Correcta" : d.elegida === null ? "Sin responder" : "Incorrecta"}</p>
+          <h3>${i + 1}. ${esc(d.enunciado)}</h3>${bien || d.elegida === null ? "" : `<p>Tu respuesta: ${esc(d.opciones[d.elegida])}</p>`}
+          <p>Respuesta correcta: <strong>${esc(d.opciones[d.correcta])}</strong></p>${d.explicacion ? `<p class="explica">${esc(d.explicacion)}</p>` : ""}</li>`;
+      }).join("")}</ol></section>` };
+  };
+
+  v["estudiante/historial"] = async () => {
+    const h = await api().historial();
+    return { titulo: "Historial", html: titulo("Historial", plural(h.length, "cuestionario terminado", "cuestionarios terminados"))
+      + (h.length ? tabla(["Unidad", "Fecha", "Aciertos", "Resultado", "Revisión"], h.map((i) => [`<span>${esc(i.unidad)}<small>${esc(i.capitulo)}</small></span>`, fecha(i.fecha), `${i.aciertos} de ${i.total}`, `${i.porcentaje}%`,
+        `<a class="enlace" href="#/estudiante/resultados/${esc(i.id)}" aria-label="Revisar ${esc(i.unidad)}, ${fecha(i.fecha)}">Revisar</a>`]))
+        : vacio("Cuando termines un cuestionario aparecerá aquí.", '<a class="boton" href="#/estudiante/materias">Ver materias</a>')) };
+  };
+
+  v["estudiante/estadisticas"] = async () => {
+    const e = await api().estadisticasPersonales();
+    return { titulo: "Estadísticas", html: titulo("Estadísticas", "Tu rendimiento en los cuestionarios terminados.")
+      + (e.intentos ? cifras([["Aciertos", e.promedio + "%"], ["Preguntas", e.respondidas], ["Cuestionarios", e.intentos], ["Unidades practicadas", e.unidades]])
+        + `<section><h2>Resultado por cuestionario</h2>${columnas(e.evolucion.map((i) => ({ etiqueta: fechaCorta(i.fecha), valor: i.porcentaje, texto: i.porcentaje + "%", detalle: `${i.unidad}, ${fecha(i.fecha)}: ${i.aciertos} de ${i.total}` })), 100)}</section>
+        <section><h2>Aciertos por capítulo</h2>${barras(e.porCapitulo)}</section>`
+        : vacio("Termina tu primer cuestionario para ver tus estadísticas.", '<a class="boton" href="#/estudiante/materias">Ver materias</a>')) };
+  };
+})();
