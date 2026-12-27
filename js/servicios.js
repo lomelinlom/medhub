@@ -33,10 +33,13 @@
     const info = new Map(mias.map((x) => [x.unidad_id, x]));
     ms.forEach((m) => m.capitulos.forEach((c) => c.unidades.forEach((u) => {
       const i = info.get(u.id);
-      Object.assign(u, { preguntas: i?.preguntas ?? 0, acceso: !!i?.acceso, mejor: i?.mejor ?? null });
+      Object.assign(u, { preguntas: i?.preguntas ?? 0, clinicas: i?.clinicas ?? 0, acceso: !!i?.acceso, mejor: i?.mejor ?? null });
     })));
     return ms;
   }
+
+  // Solución de una pregunta, con posiciones en lugar de identificadores
+  const solucion = (pregunta, f) => { const ids = opcionesPorPregunta.get(pregunta) || []; return { elegida: ids.indexOf(f.elegida), correcta: ids.indexOf(f.correcta), explicacion: f.explicacion }; };
 
   const RUTA_UNIDAD = "select=id,nombre,tema,detalle,capitulos(id,nombre,materias(id,nombre))";
   async function ubicar(id) {
@@ -81,18 +84,24 @@
     materias: arbolEstudiante,
     async materia(id) { return (await arbolEstudiante()).find((m) => m.id === id) || fallo("No se encontró la materia."); },
     async cuestionario(unidadId) {
-      const [lugar, mias] = await Promise.all([ubicar(unidadId), db.funcion("mis_unidades")]);
+      const [lugar, mias, vistas] = await Promise.all([ubicar(unidadId), db.funcion("mis_unidades"), db.funcion("explicaciones_vistas", { p_unidad: unidadId })]);
       if (!mias.find((x) => x.unidad_id === unidadId)?.acceso) fallo("Esta unidad no está incluida en tu acceso.");
-      const ps = await db.leerTodo(`preguntas?unidad_id=eq.${unidadId}&select=id,enunciado,opciones!opciones_pregunta_id_fkey(id,texto,orden)&order=orden.asc,creada_en.asc,id.asc&opciones.order=orden.asc`);
+      const ps = await db.leerTodo(`preguntas?unidad_id=eq.${unidadId}&select=id,enunciado,clinica,opciones!opciones_pregunta_id_fkey(id,texto,orden)&order=orden.asc,creada_en.asc,id.asc&opciones.order=orden.asc`);
       ps.forEach((p) => opcionesPorPregunta.set(p.id, p.opciones.map((o) => o.id)));
-      return { ...lugar, preguntas: ps.map((p) => ({ id: p.id, enunciado: p.enunciado, opciones: p.opciones.map((o) => o.texto) })) };
+      return { ...lugar, preguntas: ps.map((p) => ({ id: p.id, enunciado: p.enunciado, clinica: p.clinica, opciones: p.opciones.map((o) => o.texto) })),
+        vistas: Object.fromEntries((vistas || []).map((x) => [x.pregunta_id, solucion(x.pregunta_id, x)])) };
+    },
+    // Pide la explicación de una pregunta ya respondida. El servidor deja fija esa respuesta.
+    async explicar(preguntaId, posicion) {
+      const f = await db.funcion("explicar_pregunta", { p_pregunta: preguntaId, p_opcion: opcionesPorPregunta.get(preguntaId)?.[posicion] ?? null });
+      return solucion(preguntaId, uno(f, "la explicación"));
     },
     // La calificación ocurre en el servidor. respuestas = { idPregunta: posición elegida }
-    entregar: (unidadId, respuestas) => db.funcion("entregar_cuestionario", { p_unidad: unidadId,
+    entregar: (unidadId, respuestas, clinica) => db.funcion("entregar_cuestionario", { p_unidad: unidadId, p_clinica: !!clinica,
       p_respuestas: Object.fromEntries(Object.entries(respuestas).map(([p, i]) => [p, opcionesPorPregunta.get(p)?.[i]])) }),
     async resultado(id) {
       const [filas, mias] = await Promise.all([
-        db.leer(`intentos?id=eq.${valido(id, "el resultado")}&usuario_id=eq.${db.usuario()}&${INTENTO},respuestas_estudiante(orden,enunciado,opciones,elegida,correcta,explicacion)&respuestas_estudiante.order=orden.asc`),
+        db.leer(`intentos?id=eq.${valido(id, "el resultado")}&usuario_id=eq.${db.usuario()}&${INTENTO},respuestas_estudiante(orden,enunciado,opciones,elegida,correcta,explicacion,clinica)&respuestas_estudiante.order=orden.asc`),
         db.funcion("mis_unidades")]);
       const i = uno(filas, "el resultado");
       return { ...intento(i), acceso: !!mias.find((x) => x.unidad_id === i.unidad_id)?.acceso, detalle: i.respuestas_estudiante };
@@ -132,10 +141,10 @@
       await guardarLicencia(id, u.tipo, vence);
     },
     async contenido() {
-      const [ms, ps] = await Promise.all([db.leer(`materias?${CATALOGO}`), db.leerTodo("preguntas?select=id,unidad_id&order=id.asc")]);
-      const n = {};
-      ps.forEach((p) => { n[p.unidad_id] = (n[p.unidad_id] || 0) + 1; });
-      ms.forEach((m) => m.capitulos.forEach((c) => c.unidades.forEach((u) => Object.assign(u, { preguntas: n[u.id] || 0, acceso: true, mejor: null }))));
+      const [ms, ps] = await Promise.all([db.leer(`materias?${CATALOGO}`), db.leerTodo("preguntas?select=id,unidad_id,clinica&order=id.asc")]);
+      const n = {}; const nc = {};
+      ps.forEach((p) => { n[p.unidad_id] = (n[p.unidad_id] || 0) + 1; if (p.clinica) nc[p.unidad_id] = (nc[p.unidad_id] || 0) + 1; });
+      ms.forEach((m) => m.capitulos.forEach((c) => c.unidades.forEach((u) => Object.assign(u, { preguntas: n[u.id] || 0, clinicas: nc[u.id] || 0, acceso: true, mejor: null }))));
       return ms;
     },
     async guardarMateria(d) {
@@ -154,13 +163,13 @@
       return (await db.escribir("POST", "unidades", { ...c, capitulo_id: d.capituloId, orden: siguiente(await db.leer(`unidades?capitulo_id=eq.${d.capituloId}&select=orden`)) }))[0].id;
     },
     async preguntas(unidadId) {
-      const [lugar, ps] = await Promise.all([ubicar(unidadId), db.leerTodo(`preguntas?unidad_id=eq.${e(unidadId)}&select=id,enunciado,opciones!opciones_pregunta_id_fkey(id,texto,orden),claves_respuesta!claves_respuesta_pregunta_id_fkey(opcion_id,explicacion)&order=orden.asc,creada_en.asc,id.asc&opciones.order=orden.asc`)]);
-      return { ...lugar, preguntas: ps.map((p) => ({ id: p.id, unidadId, enunciado: p.enunciado, opciones: p.opciones.map((o) => o.texto),
+      const [lugar, ps] = await Promise.all([ubicar(unidadId), db.leerTodo(`preguntas?unidad_id=eq.${e(unidadId)}&select=id,enunciado,clinica,opciones!opciones_pregunta_id_fkey(id,texto,orden),claves_respuesta!claves_respuesta_pregunta_id_fkey(opcion_id,explicacion)&order=orden.asc,creada_en.asc,id.asc&opciones.order=orden.asc`)]);
+      return { ...lugar, preguntas: ps.map((p) => ({ id: p.id, unidadId, enunciado: p.enunciado, clinica: p.clinica, opciones: p.opciones.map((o) => o.texto),
         correcta: p.opciones.findIndex((o) => o.id === p.claves_respuesta?.opcion_id), explicacion: p.claves_respuesta?.explicacion ?? "" })) };
     },
     guardarPregunta(d) {
       return db.funcion("admin_guardar_pregunta", { p_id: d.id ?? null, p_unidad: d.unidadId, p_enunciado: texto(d.enunciado, "Enunciado"),
-        p_opciones: d.opciones.map((o) => texto(o, "Opciones")), p_correcta: d.correcta, p_explicacion: d.explicacion || "" });
+        p_opciones: d.opciones.map((o) => texto(o, "Opciones")), p_correcta: d.correcta, p_explicacion: d.explicacion || "", p_clinica: !!d.clinica });
     },
     async eliminarPregunta(id) { await db.escribir("DELETE", `preguntas?id=eq.${e(id)}`); },
     async estadisticasGenerales() {

@@ -119,5 +119,29 @@
   }
   const puntos = (detalle) => (detalle ? `<ul class="puntos">${detalle.split("\n").map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
 
-  App.ui = { plegable, porTema, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
+  // Cantidad de preguntas, separando las de clínica
+  const cantidad = (u) => [plural(u.preguntas - u.clinicas, "pregunta", "preguntas"), ...(u.clinicas ? [`${u.clinicas} de clínica`] : [])].join(" y ");
+  const marcaClinica = (si) => (si ? '<span class="etiqueta">Clínica</span>' : "");
+  // Cada línea es un paso del esquema. Lo que va antes de los dos puntos se resalta.
+  const explicacion = (t) => `<div class="esquema">${String(t || "Esta pregunta no tiene explicación.").split("\n").filter((l) => l.trim()).map((l) => {
+    const m = l.match(/^([^:.→]{1,45}):(\s.+)?$/);
+    return `<p${l.startsWith("Etimología") ? ' class="etimologia"' : ""}>${m ? `<strong>${esc(m[1])}:</strong>${esc(m[2] || "")}` : esc(l)}</p>`;
+  }).join("")}</div>`;
+
+  // Interruptor «Clínica»: una sola preferencia para todos los apartados, apagada al inicio.
+  let clinica = false;
+  try { clinica = localStorage.getItem("medhub-clinica") === "si"; } catch { /* sin almacenamiento: vale solo para esta visita */ }
+  const conClinica = () => clinica;
+  const interruptorClinica = () => `<label class="interruptor"><input type="checkbox" role="switch" data-clinica ${clinica ? "checked" : ""}><span>Clínica</span><small>${clinica ? "Encendida: se incluyen preguntas clínicas" : "Apagada: solo preguntas básicas"}</small></label>`;
+  function conectarClinica(raiz, alCambiar) {
+    const i = raiz.querySelector("[data-clinica]");
+    i.onchange = () => {
+      clinica = i.checked;
+      try { localStorage.setItem("medhub-clinica", clinica ? "si" : "no"); } catch { /* sin almacenamiento */ }
+      i.parentElement.querySelector("small").textContent = clinica ? "Encendida: se incluyen preguntas clínicas" : "Apagada: solo preguntas básicas";
+      alCambiar?.();
+    };
+  }
+
+  App.ui = { cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
 })();
