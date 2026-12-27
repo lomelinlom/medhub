@@ -87,6 +87,13 @@
     };
   }
 
+  // Libro del que salen las preguntas. Un capítulo o tema que no está aquí no muestra fuente.
+  const FUENTES = [
+    { capitulo: "Cabeza", temas: ["1.", "2.", "3.", "4.", "6."], libro: "Moore, 9.ª edición" },
+    { capitulo: "Cabeza", temas: ["5."], libro: "Snell, 8.ª edición" },
+  ];
+  App.fuenteDe = (capitulo, tema) => FUENTES.find((f) => f.capitulo === capitulo && f.temas.some((t) => (tema || "").startsWith(t)))?.libro ?? "";
+
   v["estudiante/cuestionario/:unidad"] = async (p) => {
     const q = await api().cuestionario(p.unidad);
     const volver = `#/estudiante/materias/${q.materia.id}`;
@@ -94,6 +101,7 @@
     if (!q.preguntas.length) return { titulo: q.unidad.nombre, html: cabecera + titulo(q.unidad.nombre, q.unidad.tema)
       + (q.unidad.detalle ? `<section><h2>Contenido</h2>${puntos(q.unidad.detalle)}</section>` : "") + vacio("Esta unidad todavía no tiene preguntas.", `<a class="boton sutil" href="${esc(volver)}">Volver al temario</a>`) };
 
+    const fuente = App.fuenteDe(q.capitulo.nombre, q.unidad.tema);
     return { titulo: q.unidad.nombre, html: `<div class="cuestionario">${cabecera}<h1 tabindex="-1">${esc(q.unidad.nombre)}</h1>${q.preguntas.some((x) => x.clinica) ? interruptorClinica() : ""}<div data-zona></div></div>`,
       montar(raiz) {
         const zona = raiz.querySelector("[data-zona]");
@@ -127,7 +135,7 @@
           const s = vistas[x.id];
           const clase = (i) => (s ? (i === s.correcta ? "acierto" : i === s.elegida ? "fallo" : "") : "");
           const nota = (i) => (!s ? "" : i === s.correcta ? "<small>Correcta</small>" : i === s.elegida ? "<small>Tu respuesta</small>" : "");
-          zona.innerHTML = `<p style="color:var(--suave);margin-top:6px">Pregunta ${n + 1} de ${total} ${marcaClinica(x.clinica)}</p><div class="progreso"><i style="width:${((n + 1) / total) * 100}%"></i></div>
+          zona.innerHTML = `<p class="avance"><span>Pregunta ${n + 1} de ${total} ${marcaClinica(x.clinica)}</span>${fuente ? `<small>Fuente: ${esc(fuente)}</small>` : ""}</p><div class="progreso"><i style="width:${((n + 1) / total) * 100}%"></i></div>
             <div class="pregunta ${s?.lamina ? "con-lamina" : ""}"><div><fieldset><legend tabindex="-1">${esc(x.enunciado)}</legend>${x.opciones.map((o, i) => `<button type="button" class="respuesta ${clase(i)}" data-opcion="${i}" ${s ? "disabled" : ""}><span>${esc(o)}</span>${nota(i)}</button>`).join("")}</fieldset>
             <div class="explicar">${s ? `<h2 tabindex="-1" class="marca-resultado ${s.elegida === s.correcta ? "correcta" : "incorrecta"}">${icono(s.elegida === s.correcta ? "si" : "cerrar")}${s.elegida === s.correcta ? "Correcta" : "Incorrecta"}</h2>${explicacion(s.explicacion)}` : ""}</div></div>${s?.lamina ? lamina(s.lamina) : ""}</div>
             <div class="acciones"><button class="boton sutil" data-antes ${n ? "" : "disabled"}>Anterior</button><button class="boton" data-despues>${n === total - 1 ? "Terminar" : "Siguiente"}</button></div>
