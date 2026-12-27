@@ -27,7 +27,7 @@
   }
   const leerPersona = async (id) => persona(uno(await db.leer(`perfiles?id=eq.${valido(id, "la cuenta")}&${PERSONA}`), "la cuenta"));
 
-  const CATALOGO = `select=id,nombre,descripcion,publicada,orden,capitulos(id,nombre,orden,unidades(id,nombre,orden))&${orden}&capitulos.${orden}&capitulos.unidades.${orden}`;
+  const CATALOGO = `select=id,nombre,descripcion,publicada,orden,capitulos(id,nombre,orden,unidades(id,nombre,orden,tema,detalle,demo))&${orden}&capitulos.${orden}&capitulos.unidades.${orden}`;
   async function arbolEstudiante() {
     const [ms, mias] = await Promise.all([db.leer(`materias?${CATALOGO}`), db.funcion("mis_unidades")]);
     const info = new Map(mias.map((x) => [x.unidad_id, x]));
@@ -38,10 +38,10 @@
     return ms;
   }
 
-  const RUTA_UNIDAD = "select=id,nombre,capitulos(id,nombre,materias(id,nombre))";
+  const RUTA_UNIDAD = "select=id,nombre,tema,detalle,capitulos(id,nombre,materias(id,nombre))";
   async function ubicar(id) {
     const u = uno(await db.leer(`unidades?id=eq.${valido(id, "la unidad")}&${RUTA_UNIDAD}`), "la unidad");
-    return { unidad: { id: u.id, nombre: u.nombre }, capitulo: { id: u.capitulos.id, nombre: u.capitulos.nombre }, materia: u.capitulos.materias };
+    return { unidad: { id: u.id, nombre: u.nombre, tema: u.tema, detalle: u.detalle }, capitulo: { id: u.capitulos.id, nombre: u.capitulos.nombre }, materia: u.capitulos.materias };
   }
 
   const INTENTO = "select=id,unidad_id,aciertos,total,entregado_en,unidades(nombre,capitulos(nombre))";
@@ -49,13 +49,13 @@
     capitulo: i.unidades?.capitulos?.nombre ?? "Capítulo no disponible", aciertos: i.aciertos, total: i.total, porcentaje: pct(i.aciertos, i.total) });
   const historial = async () => (await db.leerTodo(`intentos?usuario_id=eq.${db.usuario()}&${INTENTO}&order=entregado_en.desc,id.asc`)).map(intento);
 
-  function agrupar(lista, clave) {
+  function agrupar(lista, clave, id = clave) {
     const g = new Map();
     lista.forEach((i) => {
-      const v = g.get(i[clave]) || { nombre: i[clave], aciertos: 0, total: 0 };
+      const v = g.get(i[id]) || { nombre: i[clave], aciertos: 0, total: 0 };
       v.aciertos += i.aciertos;
       v.total += i.total;
-      g.set(i[clave], v);
+      g.set(i[id], v);
     });
     return [...g.values()].map((v) => ({ ...v, porcentaje: pct(v.aciertos, v.total) }));
   }
@@ -108,6 +108,16 @@
     // ---- Administrador ----
     async usuarios() { return (await db.leerTodo(`perfiles?rol=eq.estudiante&${PERSONA}&order=creado_en.asc,id.asc`)).map(persona); },
     usuario: leerPersona,
+    // La cuenta se crea en el servidor; después se le asigna la licencia.
+    async crearUsuario(d) {
+      const nombre = texto(d.nombre, "Nombre");
+      const correo = texto(d.correo, "Correo");
+      if ((d.contrasena || "").length < 8) fallo("La contraseña debe tener al menos 8 caracteres.");
+      if (!d.permanente && !d.vence) fallo("Elige una fecha de vencimiento o marca la cuenta como permanente.");
+      const { id } = await db.servidor("crear-cuenta", { nombre, correo, contrasena: d.contrasena });
+      await this.guardarUsuario({ ...d, id, activa: true });
+      return id;
+    },
     async guardarUsuario(d) {
       const nombre = texto(d.nombre, "Nombre");
       if (!["demo", "completa"].includes(d.tipo)) fallo("Elige un tipo de cuenta.");
@@ -139,9 +149,9 @@
       return (await db.escribir("POST", "capitulos", { nombre, materia_id: d.materiaId, orden: siguiente(await db.leer(`capitulos?materia_id=eq.${d.materiaId}&select=orden`)) }))[0].id;
     },
     async guardarUnidad(d) {
-      const nombre = texto(d.nombre, "Nombre");
-      if (d.id) return (await db.escribir("PATCH", `unidades?id=eq.${d.id}`, { nombre }))[0].id;
-      return (await db.escribir("POST", "unidades", { nombre, capitulo_id: d.capituloId, orden: siguiente(await db.leer(`unidades?capitulo_id=eq.${d.capituloId}&select=orden`)) }))[0].id;
+      const c = { nombre: texto(d.nombre, "Nombre"), tema: String(d.tema || "").trim(), detalle: String(d.detalle || "").trim(), demo: !!d.demo };
+      if (d.id) return (await db.escribir("PATCH", `unidades?id=eq.${d.id}`, c))[0].id;
+      return (await db.escribir("POST", "unidades", { ...c, capitulo_id: d.capituloId, orden: siguiente(await db.leer(`unidades?capitulo_id=eq.${d.capituloId}&select=orden`)) }))[0].id;
     },
     async preguntas(unidadId) {
       const [lugar, ps] = await Promise.all([ubicar(unidadId), db.leerTodo(`preguntas?unidad_id=eq.${e(unidadId)}&select=id,enunciado,opciones!opciones_pregunta_id_fkey(id,texto,orden),claves_respuesta!claves_respuesta_pregunta_id_fkey(opcion_id,explicacion)&order=orden.asc,creada_en.asc,id.asc&opciones.order=orden.asc`)]);
@@ -167,7 +177,7 @@
           const desde = new Date(hasta - 6048e5);
           return { fecha: hasta.toISOString(), valor: is.filter((i) => new Date(i.fecha) > desde && (k === 7 || new Date(i.fecha) <= hasta)).length };
         }),
-        porUnidad: agrupar(is, "unidad").sort((a, b) => a.porcentaje - b.porcentaje), recientes: is.slice(0, 5),
+        porUnidad: agrupar(is, "unidad", "unidadId").sort((a, b) => a.porcentaje - b.porcentaje), recientes: is.slice(0, 5),
       };
     },
   };

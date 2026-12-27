@@ -49,12 +49,12 @@
     return "No se pudo completar la operación.";
   }
 
-  async function datos(ruta, { metodo = "GET", cuerpo, cabeceras = {} } = {}, repetido = false) {
+  async function datos(ruta, { metodo = "GET", cuerpo, cabeceras = {}, base = "/rest/v1/" } = {}, repetido = false) {
     const token = await acceso(repetido);
-    const r = await pedir(`/rest/v1/${ruta}`, { method: metodo,
+    const r = await pedir(base + ruta, { method: metodo,
       headers: { apikey: clave, Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...cabeceras },
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
-    if (r.status === 401) return repetido ? terminar() : datos(ruta, { metodo, cuerpo, cabeceras }, true);
+    if (r.status === 401) return repetido ? terminar() : datos(ruta, { metodo, cuerpo, cabeceras, base }, true);
     const texto = await r.text();
     let d = null;
     try { d = texto ? JSON.parse(texto) : null; } catch { d = {}; }
@@ -85,6 +85,8 @@
       if (!filas?.length) throw new Error("No se guardó ningún cambio. Comprueba que el elemento todavía exista.");
       return filas;
     },
+    // Funciones del servidor que usan la clave secreta sin mostrarla al navegador
+    servidor: (nombre, cuerpo) => datos(nombre, { metodo: "POST", cuerpo, base: "/functions/v1/" }),
     funcion: (nombre, cuerpo = {}) => datos(`rpc/${nombre}`, { metodo: "POST", cuerpo }),
   };
 })();

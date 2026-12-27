@@ -97,5 +97,27 @@
 
   const campo = (etiqueta, control, ayuda = "") => `<label class="campo"><span>${esc(etiqueta)}</span>${control}${ayuda ? `<small>${esc(ayuda)}</small>` : ""}</label>`;
 
-  App.ui = { esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
+  // Secciones que se abren y cierran. Recuerda las abiertas al ir y volver entre pantallas.
+  const abiertos = new Set();
+  document.addEventListener("toggle", (e) => {
+    const k = e.target.dataset?.plegable;
+    if (k) abiertos[e.target.open ? "add" : "delete"](k);
+  }, true);
+  const plegable = (k, t, nota, cuerpo, clase = "") => `<details class="plegable ${clase}" data-plegable="${esc(k)}" ${abiertos.has(k) ? "open" : ""}>
+    <summary>${icono("flecha")}<span>${esc(t)}</span><small>${nota}</small></summary><div>${cuerpo}</div></details>`;
+  // Unidades de un capítulo reunidas por tema; las que no tienen tema van sueltas.
+  function porTema(c, fila, nota) {
+    const temas = new Map();
+    c.unidades.forEach((u) => temas.set(u.tema || "", [...(temas.get(u.tema || "") || []), u]));
+    return [...temas].map(([t, us]) => { const lista = `<ul class="lista">${us.map(fila).join("")}</ul>`; return t ? plegable(`${c.id}/${t}`, t, nota(us), lista, "tema") : lista; }).join("");
+  }
+  const botonesPlegar = '<div class="acciones plegar"><button class="enlace" type="button" data-abrir>Abrir todo</button><button class="enlace" type="button" data-cerrar>Cerrar todo</button></div>';
+  function conectarPlegar(raiz) {
+    const todos = (abrir) => raiz.querySelectorAll("details").forEach((d) => { d.open = abrir; });
+    raiz.querySelector("[data-abrir]").onclick = () => todos(true);
+    raiz.querySelector("[data-cerrar]").onclick = () => todos(false);
+  }
+  const puntos = (detalle) => (detalle ? `<ul class="puntos">${detalle.split("\n").map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
+
+  App.ui = { plegable, porTema, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
 })();
