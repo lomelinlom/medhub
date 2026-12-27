@@ -62,7 +62,17 @@
     return d;
   }
 
+  // Archivo de un almacén privado: se pide con la sesión, no tiene enlace público
+  async function archivo(ruta, repetido = false) {
+    const token = await acceso(repetido);
+    const r = await pedir(`/storage/v1/object/authenticated/${ruta}`, { headers: { apikey: clave, Authorization: `Bearer ${token}` } });
+    if (r.status === 401 && !repetido) return archivo(ruta, true);
+    if (!r.ok) throw new Error("No se pudo cargar la imagen.");
+    return r.blob();
+  }
+
   App.supabase = {
+    archivo,
     usuario: () => sesion?.usuario ?? null,
     entrar: (email, password) => pedirSesion("password", { email, password }),
     async salir() {

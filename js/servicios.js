@@ -14,13 +14,15 @@
   let perfil = null;
   const opcionesPorPregunta = new Map(); // id de pregunta -> ids de sus opciones, en el orden mostrado
 
-  const PERSONA = "select=id,nombre,correo,rol,suspendida,creado_en,licencias(tipo,permanente,vence_en),permisos_acceso!permisos_acceso_usuario_id_fkey(materia_id,capitulo_id,unidad_id)";
+  const laminas = new Map(); // archivo -> dirección temporal en este navegador
+
+  const PERSONA = "select=id,nombre,correo,rol,suspendida,ve_laminas,creado_en,licencias(tipo,permanente,vence_en),permisos_acceso!permisos_acceso_usuario_id_fkey(materia_id,capitulo_id,unidad_id)";
   function persona(f) {
     const l = f.licencias;
     const vence = l?.vence_en ?? null;
     return {
       id: f.id, nombre: f.nombre || f.correo.split("@")[0], correo: f.correo, rol: f.rol, creada: f.creado_en,
-      tipo: l?.tipo ?? null, vence, activa: !f.suspendida,
+      tipo: l?.tipo ?? null, vence, activa: !f.suspendida, laminas: f.ve_laminas,
       estado: f.suspendida ? "suspendida" : !l ? "sin-licencia" : vence && new Date(vence) < new Date() ? "vencida" : "activa",
       permisos: f.permisos_acceso.map((p) => (p.materia_id ? { ambito: "materia", id: p.materia_id } : p.capitulo_id ? { ambito: "capitulo", id: p.capitulo_id } : { ambito: "unidad", id: p.unidad_id })),
     };
@@ -39,7 +41,7 @@
   }
 
   // Solución de una pregunta, con posiciones en lugar de identificadores
-  const solucion = (pregunta, f) => { const ids = opcionesPorPregunta.get(pregunta) || []; return { elegida: ids.indexOf(f.elegida), correcta: ids.indexOf(f.correcta), explicacion: f.explicacion }; };
+  const solucion = (pregunta, f) => { const ids = opcionesPorPregunta.get(pregunta) || []; return { elegida: ids.indexOf(f.elegida), correcta: ids.indexOf(f.correcta), explicacion: f.explicacion, lamina: f.lamina ? { archivo: f.lamina, titulo: f.lamina_titulo } : null }; };
 
   const RUTA_UNIDAD = "select=id,nombre,tema,detalle,capitulos(id,nombre,materias(id,nombre))";
   async function ubicar(id) {
@@ -77,7 +79,7 @@
       await db.entrar(texto(correo, "Correo"), contrasena || fallo("Completa el campo «Contraseña»."));
       perfil = null;
     },
-    async salir() { perfil = null; opcionesPorPregunta.clear(); await db.salir(); },
+    async salir() { perfil = null; laminas.forEach((x) => URL.revokeObjectURL(x)); laminas.clear(); opcionesPorPregunta.clear(); await db.salir(); },
 
     // ---- Estudiante ----
     estudianteActual: () => leerPersona(db.usuario()),
@@ -95,6 +97,10 @@
     async explicar(preguntaId, posicion) {
       const f = await db.funcion("explicar_pregunta", { p_pregunta: preguntaId, p_opcion: opcionesPorPregunta.get(preguntaId)?.[posicion] ?? null });
       return solucion(preguntaId, uno(f, "la explicación"));
+    },
+    async lamina(archivo) {
+      if (!laminas.has(archivo)) laminas.set(archivo, URL.createObjectURL(await db.archivo(`laminas/${e(archivo)}`)));
+      return laminas.get(archivo);
     },
     // La calificación ocurre en el servidor. respuestas = { idPregunta: posición elegida }
     entregar: (unidadId, respuestas, clinica) => db.funcion("entregar_cuestionario", { p_unidad: unidadId, p_clinica: !!clinica,
@@ -131,7 +137,7 @@
       const nombre = texto(d.nombre, "Nombre");
       if (!["demo", "completa"].includes(d.tipo)) fallo("Elige un tipo de cuenta.");
       if (!d.permanente && !d.vence) fallo("Elige una fecha de vencimiento o marca la cuenta como permanente.");
-      await db.funcion("admin_guardar_cuenta", { p_usuario: d.id, p_nombre: nombre, p_suspendida: !d.activa });
+      await db.funcion("admin_guardar_cuenta", { p_usuario: d.id, p_nombre: nombre, p_suspendida: !d.activa, p_laminas: d.laminas ?? null });
       await guardarLicencia(d.id, d.tipo, d.permanente ? null : d.vence);
     },
     guardarPermisos: (id, permisos) => db.funcion("admin_guardar_permisos", { p_usuario: id, p_permisos: permisos }),
