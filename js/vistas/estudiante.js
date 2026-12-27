@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo } = App.ui;
+  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo, plegable, porTema, botonesPlegar, conectarPlegar, puntos } = App.ui;
   const api = () => App.servicios; // Se lee al usarse, para poder sustituir el servicio
   const v = App.vistas;
   const unidadesDe = (m) => m.capitulos.flatMap((c) => c.unidades);
@@ -9,7 +9,8 @@
 
   v["estudiante"] = async () => {
     const [u, ms, hist, est] = await Promise.all([api().estudianteActual(), api().materias(), api().historial(), api().estadisticasPersonales()]);
-    const disponibles = ms.flatMap(unidadesDe).filter((x) => x.acceso && x.preguntas);
+    const abiertas = ms.flatMap(unidadesDe).filter((x) => x.acceso);
+    const disponibles = abiertas.filter((x) => x.preguntas);
     // Prioriza lo que falta practicar y después la puntuación más baja
     const siguiente = [...disponibles].sort((a, b) => (a.mejor ?? -1) - (b.mejor ?? -1))[0];
     const avisoCuenta = u.estado === "suspendida" ? "Tu cuenta está suspendida. Consulta al administrador."
@@ -18,8 +19,9 @@
     return { titulo: "Inicio", html: titulo(`Hola, ${u.nombre.split(" ")[0]}`, u.tipo ? `Cuenta ${tipo(u.tipo)}. ${vigencia(u)}.` : "")
       + (avisoCuenta ? `<p class="error">${avisoCuenta}</p>` : siguiente
         ? `<div class="fila"><span><small>Te recomendamos</small><strong style="font-size:1.35rem">${esc(siguiente.nombre)}</strong><small>${siguiente.mejor === null ? "Aún no la has practicado" : `Tu mejor resultado: ${siguiente.mejor}%`}</small></span><a class="boton" href="#/estudiante/cuestionario/${esc(siguiente.id)}">Practicar</a></div>`
+        : abiertas.length ? vacio("Tu temario ya está disponible. Las preguntas se agregarán pronto.", '<a class="boton" href="#/estudiante/materias">Ver temario</a>')
         : vacio("Todavía no tienes unidades asignadas."))
-      + `<section><h2>Tu progreso</h2>${cifras([["Unidades disponibles", disponibles.length], ["Cuestionarios", est.intentos], ["Aciertos", est.respondidas ? est.promedio + "%" : "Sin datos"]])}</section>
+      + `<section><h2>Tu progreso</h2>${cifras([["Unidades disponibles", abiertas.length], ["Cuestionarios", est.intentos], ["Aciertos", est.respondidas ? est.promedio + "%" : "Sin datos"]])}</section>
       <section><h2>Actividad reciente</h2>${hist.length ? `<ul class="lista">${hist.slice(0, 3).map(filaIntento).join("")}</ul>` : vacio("Aquí verás tus cuestionarios terminados.")}</section>` };
   };
 
@@ -35,10 +37,13 @@
 
   const filaUnidad = (u) => {
     const info = plural(u.preguntas, "pregunta", "preguntas");
-    if (!u.acceso) return `<li><div class="fila bloqueada"><span><strong>${esc(u.nombre)}</strong><small>${info}</small></span><span>Bloqueada</span>${icono("candado")}</div></li>`;
-    if (!u.preguntas) return `<li><div class="fila bloqueada"><span><strong>${esc(u.nombre)}</strong><small>Sin preguntas todavía</small></span></div></li>`;
+    if (!u.acceso) return `<li><div class="fila bloqueada"><span><strong>${esc(u.nombre)}</strong></span><span>Bloqueada</span>${icono("candado")}</div></li>`;
+    if (!u.preguntas) return `<li><a class="fila" href="#/estudiante/cuestionario/${esc(u.id)}"><span><strong>${esc(u.nombre)}</strong><small>Sin preguntas todavía</small></span>${icono("flecha")}</a></li>`;
     return `<li><a class="fila" href="#/estudiante/cuestionario/${esc(u.id)}"><span><strong>${esc(u.nombre)}</strong><small>${info}</small></span><span>${u.mejor === null ? "Sin practicar" : `Mejor: ${u.mejor}%`}</span>${icono("flecha")}</a></li>`;
   };
+
+  const notaAcceso = (us) => { const n = us.filter((u) => u.acceso).length; return n === us.length ? plural(n, "subtema", "subtemas") : n ? `${n} de ${us.length} disponibles` : "Bloqueado"; };
+  const temas = (c) => (c.unidades.length ? porTema(c, filaUnidad, notaAcceso) : vacio("Este capítulo aún no tiene unidades."));
 
   async function materiaPublicada(id) {
     const m = await api().materia(id);
@@ -49,8 +54,8 @@
   v["estudiante/materias/:materia"] = async (p) => {
     const m = await materiaPublicada(p.materia);
     return { titulo: m.nombre, html: migas([["Materias", "#/estudiante/materias"]]) + titulo(m.nombre, m.descripcion)
-      + (m.capitulos.length ? m.capitulos.map((c) => `<section><h2><a class="enlace" href="#/estudiante/materias/${esc(m.id)}/${esc(c.id)}">${esc(c.nombre)}</a></h2>
-        ${c.unidades.length ? `<ul class="lista">${c.unidades.map(filaUnidad).join("")}</ul>` : vacio("Este capítulo aún no tiene unidades.")}</section>`).join("") : vacio("Esta materia aún no tiene capítulos.")) };
+      + (m.capitulos.length ? botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, notaAcceso(c.unidades), temas(c))).join("") : vacio("Esta materia aún no tiene capítulos.")),
+      montar(raiz) { if (m.capitulos.length) conectarPlegar(raiz); } };
   };
 
   v["estudiante/materias/:materia/:capitulo"] = async (p) => {
@@ -58,14 +63,15 @@
     const c = m.capitulos.find((x) => x.id === p.capitulo);
     if (!c) throw new Error("No se encontró el capítulo.");
     return { titulo: c.nombre, html: migas([["Materias", "#/estudiante/materias"], [m.nombre, `#/estudiante/materias/${m.id}`]]) + titulo(c.nombre, avance(c.unidades))
-      + (c.unidades.length ? `<ul class="lista">${c.unidades.map(filaUnidad).join("")}</ul>` : vacio("Este capítulo aún no tiene unidades.")) };
+      + temas(c) };
   };
 
   v["estudiante/cuestionario/:unidad"] = async (p) => {
     const q = await api().cuestionario(p.unidad);
     const volver = `#/estudiante/materias/${q.materia.id}`;
     const cabecera = migas([[q.materia.nombre, volver], [q.capitulo.nombre, `${volver}/${q.capitulo.id}`]]);
-    if (!q.preguntas.length) return { titulo: q.unidad.nombre, html: cabecera + titulo(q.unidad.nombre) + vacio("Esta unidad todavía no tiene preguntas.") };
+    if (!q.preguntas.length) return { titulo: q.unidad.nombre, html: cabecera + titulo(q.unidad.nombre, q.unidad.tema)
+      + (q.unidad.detalle ? `<section><h2>Contenido</h2>${puntos(q.unidad.detalle)}</section>` : "") + vacio("Esta unidad todavía no tiene preguntas.", `<a class="boton sutil" href="${esc(volver)}">Volver al temario</a>`) };
 
     return { titulo: q.unidad.nombre, html: `<div class="cuestionario">${cabecera}<h1 tabindex="-1">${esc(q.unidad.nombre)}</h1><div data-zona></div></div>`,
       montar(raiz) {

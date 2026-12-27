@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo } = App.ui;
+  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, botonesPlegar, conectarPlegar } = App.ui;
   const api = () => App.servicios;
   const v = App.vistas;
   const persona = (u) => `<span><a class="enlace" href="#/admin/usuarios/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`;
@@ -34,22 +34,36 @@
       } };
   };
 
-  // Las cuentas se crean en Supabase: hacerlo desde el navegador exigiría la clave secreta.
-  v["admin/usuarios/nuevo"] = async () => {
-    const ref = new URL(App.config.supabase.url).hostname.split(".")[0];
-    return { titulo: "Crear cuenta", html: migas([["Usuarios", "#/admin/usuarios"]]) + titulo("Crear cuenta", "El correo y la contraseña se crean en Supabase; lo demás, aquí.")
-      + `<ol class="pasos"><li><span>Abre Supabase y pulsa <strong>Add user</strong> y después <strong>Create new user</strong>.</span></li>
-        <li><span>Escribe el correo y una contraseña temporal del estudiante. Deja marcado <strong>Auto confirm user</strong>.</span></li>
-        <li><span>Vuelve a Usuarios, abre la cuenta nueva y asigna su licencia y sus permisos.</span></li></ol>
-        <div class="acciones"><a class="boton" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/${esc(ref)}/auth/users">Abrir Supabase</a><a class="boton sutil" href="#/admin/usuarios">Ir a Usuarios</a></div>` };
-  };
+  const AYUDA_TIPO = "Demo abre solo las unidades marcadas como Demo. Completa abre lo que marques en sus permisos.";
+
+  v["admin/usuarios/nuevo"] = async () => ({ titulo: "Crear cuenta", html: migas([["Usuarios", "#/admin/usuarios"]]) + titulo("Crear cuenta")
+    + `<form class="formulario" novalidate autocomplete="off">${campo("Nombre", '<input name="nombre" autocomplete="off">')}${campo("Correo", '<input name="correo" type="email" autocomplete="off">')}
+      ${campo("Contraseña temporal", '<input name="contrasena" autocomplete="off" autocapitalize="none" spellcheck="false">', "Al menos 8 caracteres. Anótala para dársela al estudiante: no volverá a mostrarse.")}
+      ${campo("Tipo de cuenta", '<select name="tipo"><option value="demo">Demo</option><option value="completa">Completa</option></select>', AYUDA_TIPO)}
+      ${campo("Vencimiento", '<input name="vence" type="date">')}
+      <label class="marcar"><input type="checkbox" name="permanente">Cuenta permanente, sin vencimiento</label><p class="error" role="alert"></p>
+      <div class="acciones"><button class="boton">Crear cuenta</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a></div></form>`,
+    montar(raiz) {
+      const f = raiz.querySelector("form");
+      f.permanente.onchange = () => { f.vence.disabled = f.permanente.checked; };
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const b = f.querySelector("button");
+        b.disabled = true;
+        try {
+          const id = await api().crearUsuario({ nombre: f.nombre.value, correo: f.correo.value, contrasena: f.contrasena.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value) });
+          location.hash = f.tipo.value === "demo" ? "#/admin/usuarios" : `#/admin/usuarios/${id}/permisos`;
+          aviso("Cuenta creada");
+        } catch (x) { f.querySelector(".error").textContent = x.message; b.disabled = false; }
+      };
+    } });
 
   v["admin/usuarios/:id"] = async (p) => {
     const u = await api().usuario(p.id);
     const permanente = !!u.tipo && !u.vence;
     return { titulo: "Editar cuenta", html: migas([["Usuarios", "#/admin/usuarios"]]) + titulo(u.nombre, `${u.correo}, creada el ${fecha(u.creada)}`, `<a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}/permisos">Permisos</a>`)
       + `<form class="formulario" novalidate>${campo("Nombre", `<input name="nombre" autocomplete="off" value="${esc(u.nombre)}">`)}
-        ${campo("Tipo de cuenta", `<select name="tipo"><option value="demo" ${u.tipo !== "completa" ? "selected" : ""}>Demo</option><option value="completa" ${u.tipo === "completa" ? "selected" : ""}>Completa</option></select>`, "Es una etiqueta. El contenido visible depende de los permisos.")}
+        ${campo("Tipo de cuenta", `<select name="tipo"><option value="demo" ${u.tipo !== "completa" ? "selected" : ""}>Demo</option><option value="completa" ${u.tipo === "completa" ? "selected" : ""}>Completa</option></select>`, AYUDA_TIPO)}
         ${campo("Vencimiento", `<input name="vence" type="date" value="${aInput(u.vence)}" ${permanente ? "disabled" : ""}>`)}
         <label class="marcar"><input type="checkbox" name="permanente" ${permanente ? "checked" : ""}>Cuenta permanente, sin vencimiento</label>
         <label class="marcar"><input type="checkbox" name="activa" ${u.activa ? "checked" : ""}>Cuenta habilitada</label><p class="error" role="alert"></p>
@@ -61,7 +75,7 @@
           e.preventDefault();
           try {
             await api().guardarUsuario({ id: u.id, nombre: f.nombre.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value), activa: f.activa.checked });
-            location.hash = u.permisos.length ? "#/admin/usuarios" : `#/admin/usuarios/${u.id}/permisos`;
+            location.hash = u.permisos.length || f.tipo.value === "demo" ? "#/admin/usuarios" : `#/admin/usuarios/${u.id}/permisos`;
             aviso("Cambios guardados");
           } catch (x) { f.querySelector(".error").textContent = x.message; }
         };
@@ -80,7 +94,7 @@
     const [u, ms] = await Promise.all([api().usuario(p.id), api().contenido()]);
     return { titulo: `Permisos de ${u.nombre}`, html: migas([["Usuarios", "#/admin/usuarios"], [u.nombre, `#/admin/usuarios/${u.id}`]])
       + titulo("Permisos", u.tipo ? `${u.nombre}, cuenta ${tipo(u.tipo)}. ${vigencia(u)}.` : `${u.nombre}. Sin licencia: no podrá ver contenido hasta que se la asignes.`)
-      + `<p style="color:var(--suave);max-width:65ch">Al marcar una materia o un capítulo se incluye todo lo que contiene. El vencimiento se define en la cuenta.</p><form><div data-arbol></div><div class="acciones" style="margin-top:28px"><button class="boton">Guardar permisos</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a></div></form>`,
+      + `${u.tipo === "demo" ? `<p class="error" style="max-width:65ch;margin-bottom:12px">Esta cuenta es Demo: solo abre las unidades marcadas como Demo. Estos permisos se aplicarán si la cambias a Completa.</p>` : ""}<p style="color:var(--suave);max-width:65ch">Al marcar una materia o un capítulo se incluye todo lo que contiene. El vencimiento se define en la cuenta.</p><form><div data-arbol></div><div class="acciones" style="margin-top:28px"><button class="boton">Guardar permisos</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a></div></form>`,
       montar(raiz) {
         const sel = new Set(u.permisos.map((x) => x.ambito + ":" + x.id));
         const zona = raiz.querySelector("[data-arbol]");
@@ -94,7 +108,8 @@
             const enM = sel.has("materia:" + m.id);
             return fila("materia", m, 0, "") + m.capitulos.map((c) => {
               const enC = sel.has("capitulo:" + c.id);
-              return fila("capitulo", c, 1, enM ? "la materia" : "") + c.unidades.map((x) => fila("unidad", x, 2, enM ? "la materia" : enC ? "el capítulo" : "")).join("");
+              return fila("capitulo", c, 1, enM ? "la materia" : "")
+                + (c.unidades.length ? `<div class="permiso-unidades">${plegable(`permiso/${c.id}`, `Unidades de ${c.nombre}`, plural(c.unidades.length, "unidad", "unidades"), c.unidades.map((x) => fila("unidad", x, 2, enM ? "la materia" : enC ? "el capítulo" : "")).join(""), "tema")}</div>` : "");
             }).join("");
           }).join("");
         };
@@ -110,7 +125,7 @@
           const { k } = e.target.dataset;
           if (e.target.checked) { sel.add(k); quitarHijos(k); } else sel.delete(k);
           pintar();
-          zona.querySelector(`[data-k="${CSS.escape(k)}"]`).focus();
+          zona.querySelector(`[data-k="${CSS.escape(k)}"]`).focus({ preventScroll: true });
         };
         raiz.querySelector("form").onsubmit = async (e) => {
           e.preventDefault();
@@ -149,6 +164,11 @@
   const editarNombre = (t, valor, guardar) => dialogo({ titulo: t, cuerpo: campo("Nombre", `<input name="nombre" value="${esc(valor)}">`),
     alGuardar: async (f) => { await guardar(f.nombre.value); await App.repintar(); aviso("Guardado"); } });
 
+  const editarUnidad = (t, u, guardar) => dialogo({ titulo: t,
+    cuerpo: campo("Nombre", `<input name="nombre" value="${esc(u.nombre)}">`) + campo("Tema", `<input name="tema" value="${esc(u.tema)}">`, "Agrupa las unidades del capítulo. Ejemplo: 1. Generalidades")
+      + campo("Contenido", `<textarea name="detalle">${esc(u.detalle)}</textarea>`, "Opcional. Un punto por línea.") + `<label class="marcar"><input type="checkbox" name="demo" ${u.demo ? "checked" : ""}>Incluida en las cuentas Demo</label>`,
+    alGuardar: async (f) => { await guardar({ nombre: f.nombre.value, tema: f.tema.value, detalle: f.detalle.value, demo: f.demo.checked }); await App.repintar(); aviso("Guardado"); } });
+
   const editarMateria = (m = { nombre: "", descripcion: "", publicada: false }) => dialogo({ titulo: m.id ? "Editar materia" : "Nueva materia",
     cuerpo: campo("Nombre", `<input name="nombre" value="${esc(m.nombre)}">`) + campo("Descripción", `<textarea name="descripcion">${esc(m.descripcion)}</textarea>`) + `<label class="marcar"><input type="checkbox" name="publicada" ${m.publicada ? "checked" : ""}>Publicada para estudiantes</label>`,
     alGuardar: async (f) => { await api().guardarMateria({ id: m.id, nombre: f.nombre.value, descripcion: f.descripcion.value, publicada: f.publicada.checked }); await App.repintar(); aviso("Materia guardada"); } });
@@ -160,21 +180,25 @@
       montar(raiz) { raiz.querySelector("[data-nueva]").onclick = () => editarMateria(); } };
   };
 
+  const filaContenido = (x) => `<li><div class="fila"><span><strong>${esc(x.nombre)}</strong><small>${plural(x.preguntas, "pregunta", "preguntas")}${x.demo ? ", incluida en Demo" : ""}</small></span><button class="enlace" data-eu="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button><a class="enlace" href="#/admin/preguntas/${esc(x.id)}" aria-label="Preguntas de ${esc(x.nombre)}">Preguntas</a></div></li>`;
+
   v["admin/contenido/:materia"] = async (p) => {
     const m = (await api().contenido()).find((x) => x.id === p.materia);
     if (!m) throw new Error("No se encontró la materia.");
     return { titulo: m.nombre, html: migas([["Materias y preguntas", "#/admin/contenido"]])
       + titulo(m.nombre, `${m.publicada ? "Publicada" : "Sin publicar"}. ${m.descripcion}`, '<div class="acciones"><button class="boton sutil" data-editar>Editar materia</button><button class="boton" data-capitulo>Nuevo capítulo</button></div>')
-      + (m.capitulos.map((c) => `<section><div class="fila"><h2>${esc(c.nombre)}</h2><button class="enlace" data-ec="${esc(c.id)}" aria-label="Renombrar ${esc(c.nombre)}">Renombrar</button><button class="enlace" data-nu="${esc(c.id)}" aria-label="Agregar unidad a ${esc(c.nombre)}">Agregar unidad</button></div>
-        <ul class="lista">${c.unidades.map((x) => `<li><div class="fila"><span><strong>${esc(x.nombre)}</strong><small>${plural(x.preguntas, "pregunta", "preguntas")}</small></span><button class="enlace" data-eu="${esc(x.id)}" aria-label="Renombrar ${esc(x.nombre)}">Renombrar</button><a class="enlace" href="#/admin/preguntas/${esc(x.id)}" aria-label="Preguntas de ${esc(x.nombre)}">Preguntas</a></div></li>`).join("") || `<li>${vacio("Sin unidades todavía.")}</li>`}</ul></section>`).join("") || vacio("Agrega el primer capítulo para empezar.")),
+      + (m.capitulos.length ? botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, plural(c.unidades.length, "unidad", "unidades"),
+        `<div class="acciones"><button class="enlace" data-ec="${esc(c.id)}" aria-label="Renombrar ${esc(c.nombre)}">Renombrar capítulo</button><button class="enlace" data-nu="${esc(c.id)}" aria-label="Agregar unidad a ${esc(c.nombre)}">Agregar unidad</button></div>`
+        + (c.unidades.length ? porTema(c, filaContenido, (us) => plural(us.length, "unidad", "unidades")) : vacio("Sin unidades todavía.")))).join("") : vacio("Agrega el primer capítulo para empezar.")),
       montar(raiz) {
         const cada = (a, f) => raiz.querySelectorAll(`[data-${a}]`).forEach((b) => { b.onclick = () => f(b.dataset[a]); });
         const us = m.capitulos.flatMap((c) => c.unidades);
         cada("editar", () => editarMateria(m));
         cada("capitulo", () => editarNombre("Nuevo capítulo", "", (nombre) => api().guardarCapitulo({ materiaId: m.id, nombre })));
         cada("ec", (id) => editarNombre("Renombrar capítulo", m.capitulos.find((c) => c.id === id).nombre, (nombre) => api().guardarCapitulo({ id, nombre })));
-        cada("nu", (id) => editarNombre("Nueva unidad", "", (nombre) => api().guardarUnidad({ capituloId: id, nombre })));
-        cada("eu", (id) => editarNombre("Renombrar unidad", us.find((x) => x.id === id).nombre, (nombre) => api().guardarUnidad({ id, nombre })));
+        cada("nu", (id) => editarUnidad("Nueva unidad", { nombre: "", tema: "", detalle: "", demo: false }, (d) => api().guardarUnidad({ ...d, capituloId: id })));
+        cada("eu", (id) => editarUnidad("Editar unidad", us.find((x) => x.id === id), (d) => api().guardarUnidad({ ...d, id })));
+        if (m.capitulos.length) conectarPlegar(raiz);
       } };
   };
 
