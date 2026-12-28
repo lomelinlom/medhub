@@ -97,6 +97,7 @@
     { capitulo: "Miembro superior", temas: [""], libro: "Moore, 8.ª edición" },
     { capitulo: "Abdomen", temas: [""], libro: "Moore, 8.ª edición" },
     { capitulo: "Pelvis y periné", temas: [""], libro: "Moore, 8.ª edición" },
+    { capitulo: "Miembro inferior", temas: [""], libro: "Moore, 8.ª edición" },
   ];
   App.fuenteDe = (capitulo, tema) => FUENTES.find((f) => f.capitulo === capitulo && f.temas.some((t) => (tema || "").startsWith(t)))?.libro ?? "";
 
