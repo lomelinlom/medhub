@@ -20,6 +20,10 @@
     cuerpo: `<p><strong>${esc(u.nombre)}</strong><br>${esc(u.correo)}</p><p>Se borrarán también sus permisos, su historial y sus resultados. No se puede deshacer.</p><p style="color:var(--suave)">Si solo quieres quitarle el acceso por un tiempo, edítala y desmarca «Cuenta habilitada».</p>`,
     alGuardar: async () => { await api().eliminarUsuario(u.id); await alTerminar(); aviso("Cuenta eliminada"); } });
 
+  const cambiarContrasena = (u) => dialogo({ titulo: `Cambiar contraseña de ${u.nombre}`, aceptar: "Cambiar contraseña",
+    cuerpo: campo("Contraseña nueva", '<input name="contrasena" autocomplete="off" autocapitalize="none" spellcheck="false">', "Al menos 8 caracteres. Anótala para dársela al estudiante: no volverá a mostrarse. La anterior dejará de servir."),
+    alGuardar: async (f) => { await api().cambiarContrasena(u.id, f.contrasena.value); aviso("Contraseña cambiada"); } });
+
   v["admin/usuarios"] = async () => {
     const us = await api().usuarios();
     return { titulo: "Usuarios", html: titulo("Usuarios", "Solo el administrador crea cuentas.", '<a class="boton" href="#/admin/usuarios/nuevo">Crear cuenta</a>')
@@ -85,7 +89,7 @@
   v["admin/usuarios/:id"] = async (p) => {
     const u = await api().usuario(p.id);
     const permanente = !!u.tipo && !u.vence;
-    return { titulo: "Editar cuenta", html: migas([["Usuarios", "#/admin/usuarios"]]) + titulo(u.nombre, `${u.correo}, creada el ${fecha(u.creada)}`, `<a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}/permisos">Permisos</a>`)
+    return { titulo: "Editar cuenta", html: migas([["Usuarios", "#/admin/usuarios"]]) + titulo(u.nombre, `${u.correo}, creada el ${fecha(u.creada)}`, `<div class="acciones"><button class="boton sutil" data-contrasena>Cambiar contraseña</button><a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}/permisos">Permisos</a></div>`)
       + `<form class="formulario" novalidate>${campo("Nombre", `<input name="nombre" autocomplete="off" value="${esc(u.nombre)}">`)}
         ${campo("Tipo de cuenta", `<select name="tipo"><option value="demo" ${u.tipo !== "completa" ? "selected" : ""}>Demo</option><option value="completa" ${u.tipo === "completa" ? "selected" : ""}>Completa</option></select>`, AYUDA_TIPO)}
         ${campo("Vencimiento", `<input name="vence" type="date" value="${aInput(u.vence)}" ${permanente ? "disabled" : ""}>`)}
@@ -96,6 +100,7 @@
       montar(raiz) {
         const f = raiz.querySelector("form");
         f.permanente.onchange = () => { f.vence.disabled = f.permanente.checked; };
+        raiz.querySelector("[data-contrasena]").onclick = () => cambiarContrasena(u);
         f.querySelector("[data-eliminar]").onclick = () => eliminarCuenta(u, () => { location.hash = "#/admin/usuarios"; });
         f.onsubmit = async (e) => {
           e.preventDefault();
