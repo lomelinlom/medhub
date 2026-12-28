@@ -15,6 +15,11 @@
       <section><h2>Actividad reciente</h2>${e.recientes.length ? tabla(["Estudiante", "Unidad", "Fecha", "Resultado"], e.recientes.map((i) => [esc(i.usuario), esc(i.unidad), fecha(i.fecha), i.porcentaje + "%"])) : vacio("Todavía no hay cuestionarios terminados.")}</section>` };
   };
 
+  const acciones = (u) => `<div class="acciones de-cuenta"><a class="enlace" href="#/admin/usuarios/${esc(u.id)}" aria-label="Editar ${esc(u.nombre)}">Editar</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}/permisos" aria-label="Permisos de ${esc(u.nombre)}">Permisos (${u.permisos.length})</a><button class="enlace" data-eliminar="${esc(u.id)}" aria-label="Eliminar ${esc(u.nombre)}">Eliminar</button></div>`;
+  const eliminarCuenta = (u, alTerminar) => dialogo({ titulo: "¿Eliminar esta cuenta?", aceptar: "Eliminar cuenta",
+    cuerpo: `<p><strong>${esc(u.nombre)}</strong><br>${esc(u.correo)}</p><p>Se borrarán también sus permisos, su historial y sus resultados. No se puede deshacer.</p><p style="color:var(--suave)">Si solo quieres quitarle el acceso por un tiempo, edítala y desmarca «Cuenta habilitada».</p>`,
+    alGuardar: async () => { await api().eliminarUsuario(u.id); await alTerminar(); aviso("Cuenta eliminada"); } });
+
   v["admin/usuarios"] = async () => {
     const us = await api().usuarios();
     return { titulo: "Usuarios", html: titulo("Usuarios", "Solo el administrador crea cuentas.", '<a class="boton" href="#/admin/usuarios/nuevo">Crear cuenta</a>')
@@ -26,8 +31,26 @@
         const pintar = () => {
           const t = f.texto.value.trim().toLowerCase();
           const r = us.filter((u) => (!t || `${u.nombre} ${u.correo}`.toLowerCase().includes(t)) && (!f.tipo.value || u.tipo === f.tipo.value) && (!f.estado.value || u.estado === f.estado.value));
-          raiz.querySelector("[data-lista]").innerHTML = r.length ? tabla(["Cuenta", "Tipo", "Estado", "Vencimiento", "Acceso"], r.map((u) => [persona(u), tipo(u.tipo), estado(u.estado), u.tipo ? fecha(u.vence) : "Sin licencia",
-            `<a class="enlace" href="#/admin/usuarios/${esc(u.id)}/permisos" aria-label="Permisos de ${esc(u.nombre)}">${u.permisos.length ? plural(u.permisos.length, "permiso", "permisos") : "Sin permisos"}</a>`])) : vacio(us.length ? "Ninguna cuenta coincide con la búsqueda." : "Todavía no hay cuentas de estudiantes.");
+          raiz.querySelector("[data-lista]").innerHTML = r.length ? tabla(["Cuenta", "Tipo", "Estado", "Vencimiento", "Imágenes"], r.map((u) => [persona(u) + acciones(u), tipo(u.tipo), estado(u.estado), u.tipo ? fecha(u.vence) : "Sin licencia",
+            `<label class="marcar"><input type="checkbox" data-laminas="${esc(u.id)}" aria-label="${esc(u.nombre)} puede ver las imágenes" ${u.laminas ? "checked" : ""}><span>${u.laminas ? "Sí" : "No"}</span></label>`])) : vacio(us.length ? "Ninguna cuenta coincide con la búsqueda." : "Todavía no hay cuentas de estudiantes.");
+        };
+        const lista = raiz.querySelector("[data-lista]");
+        lista.onchange = async (e) => {
+          const c = e.target; const u = us.find((x) => x.id === c.dataset.laminas);
+          if (!u) return;
+          const ver = c.checked;
+          c.disabled = true;
+          try {
+            await api().cambiarLaminas(u.id, ver);
+            u.laminas = ver;
+            aviso(ver ? `${u.nombre} ya puede ver las imágenes` : `${u.nombre} ya no ve las imágenes`);
+          } catch (x) { aviso(x.message); }
+          pintar();
+          lista.querySelector(`[data-laminas="${CSS.escape(u.id)}"]`)?.focus({ preventScroll: true });
+        };
+        lista.onclick = (e) => {
+          const b = e.target.closest("[data-eliminar]");
+          if (b) eliminarCuenta(us.find((x) => x.id === b.dataset.eliminar), App.repintar);
         };
         Object.values(f).forEach((x) => { x.oninput = pintar; });
         pintar();
@@ -41,7 +64,8 @@
       ${campo("Contraseña temporal", '<input name="contrasena" autocomplete="off" autocapitalize="none" spellcheck="false">', "Al menos 8 caracteres. Anótala para dársela al estudiante: no volverá a mostrarse.")}
       ${campo("Tipo de cuenta", '<select name="tipo"><option value="demo">Demo</option><option value="completa">Completa</option></select>', AYUDA_TIPO)}
       ${campo("Vencimiento", '<input name="vence" type="date">')}
-      <label class="marcar"><input type="checkbox" name="permanente">Cuenta permanente, sin vencimiento</label><p class="error" role="alert"></p>
+      <label class="marcar"><input type="checkbox" name="permanente">Cuenta permanente, sin vencimiento</label>
+      <label class="marcar"><input type="checkbox" name="laminas">Ver las imágenes del libro al responder</label><p class="error" role="alert"></p>
       <div class="acciones"><button class="boton">Crear cuenta</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a></div></form>`,
     montar(raiz) {
       const f = raiz.querySelector("form");
@@ -51,7 +75,7 @@
         const b = f.querySelector("button");
         b.disabled = true;
         try {
-          const id = await api().crearUsuario({ nombre: f.nombre.value, correo: f.correo.value, contrasena: f.contrasena.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value) });
+          const id = await api().crearUsuario({ nombre: f.nombre.value, correo: f.correo.value, contrasena: f.contrasena.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value), laminas: f.laminas.checked });
           location.hash = f.tipo.value === "demo" ? "#/admin/usuarios" : `#/admin/usuarios/${id}/permisos`;
           aviso("Cuenta creada");
         } catch (x) { f.querySelector(".error").textContent = x.message; b.disabled = false; }
@@ -67,11 +91,12 @@
         ${campo("Vencimiento", `<input name="vence" type="date" value="${aInput(u.vence)}" ${permanente ? "disabled" : ""}>`)}
         <label class="marcar"><input type="checkbox" name="permanente" ${permanente ? "checked" : ""}>Cuenta permanente, sin vencimiento</label>
         <label class="marcar"><input type="checkbox" name="activa" ${u.activa ? "checked" : ""}>Cuenta habilitada</label>
-        <label class="marcar"><input type="checkbox" name="laminas" ${u.laminas ? "checked" : ""}>Ver las figuras del libro al responder</label><p class="error" role="alert"></p>
-        <div class="acciones"><button class="boton">Guardar cambios</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a></div></form>`,
+        <label class="marcar"><input type="checkbox" name="laminas" ${u.laminas ? "checked" : ""}>Ver las imágenes del libro al responder</label><p class="error" role="alert"></p>
+        <div class="acciones"><button class="boton">Guardar cambios</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a><button type="button" class="enlace" data-eliminar>Eliminar cuenta</button></div></form>`,
       montar(raiz) {
         const f = raiz.querySelector("form");
         f.permanente.onchange = () => { f.vence.disabled = f.permanente.checked; };
+        f.querySelector("[data-eliminar]").onclick = () => eliminarCuenta(u, () => { location.hash = "#/admin/usuarios"; });
         f.onsubmit = async (e) => {
           e.preventDefault();
           try {
@@ -95,7 +120,7 @@
     const [u, ms] = await Promise.all([api().usuario(p.id), api().contenido()]);
     return { titulo: `Permisos de ${u.nombre}`, html: migas([["Usuarios", "#/admin/usuarios"], [u.nombre, `#/admin/usuarios/${u.id}`]])
       + titulo("Permisos", u.tipo ? `${u.nombre}, cuenta ${tipo(u.tipo)}. ${vigencia(u)}.` : `${u.nombre}. Sin licencia: no podrá ver contenido hasta que se la asignes.`)
-      + `${u.tipo === "demo" ? `<p class="error" style="max-width:65ch;margin-bottom:12px">Esta cuenta es Demo: solo abre las unidades marcadas como Demo. Estos permisos se aplicarán si la cambias a Completa.</p>` : ""}<p style="color:var(--suave);max-width:65ch">Al marcar una materia o un capítulo se incluye todo lo que contiene. El vencimiento se define en la cuenta.</p><form><div data-arbol></div><div class="acciones" style="margin-top:28px"><button class="boton">Guardar permisos</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a></div></form>`,
+      + `${u.tipo === "demo" ? `<p class="error" style="max-width:65ch;margin-bottom:12px">Esta cuenta es Demo: solo abre las unidades marcadas como Demo. Estos permisos se aplicarán si la cambias a Completa.</p>` : ""}<p style="color:var(--suave);max-width:65ch">Al marcar una materia o un capítulo se incluye todo lo que contiene. El vencimiento se define en la cuenta.</p><form><label class="marcar" style="margin:16px 0"><input type="checkbox" name="laminas" ${u.laminas ? "checked" : ""}>Ver las imágenes del libro al responder</label><div data-arbol></div><div class="acciones" style="margin-top:28px"><button class="boton">Guardar permisos</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a></div></form>`,
       montar(raiz) {
         const sel = new Set(u.permisos.map((x) => x.ambito + ":" + x.id));
         const zona = raiz.querySelector("[data-arbol]");
@@ -132,6 +157,8 @@
           e.preventDefault();
           try {
             await api().guardarPermisos(u.id, [...sel].map((k) => ({ ambito: k.split(":")[0], id: k.split(":")[1] })));
+            const ver = e.target.laminas.checked;
+            if (ver !== u.laminas) { await api().cambiarLaminas(u.id, ver); u.laminas = ver; }
             aviso("Permisos guardados");
           } catch (x) { aviso(x.message); }
         };
