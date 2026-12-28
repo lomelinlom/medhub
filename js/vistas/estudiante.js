@@ -7,6 +7,19 @@
 
   const filaIntento = (i) => `<li><a class="fila" href="#/estudiante/resultados/${esc(i.id)}"><span><strong>${esc(i.unidad)}</strong><small>${esc(i.capitulo)}, ${fecha(i.fecha)}</small></span><span>${i.aciertos}/${i.total}</span>${icono("flecha")}</a></li>`;
 
+  const medidor = (n, total) => `<span class="medidor" aria-hidden="true"><i style="width:${total ? Math.round((n / total) * 100) : 0}%"></i></span>`;
+
+  // Capítulos de una materia: primero los que la cuenta puede abrir
+  function tarjetas(m) {
+    const abiertas = (c) => c.unidades.filter((x) => x.acceso);
+    const orden = [...m.capitulos].sort((a, b) => !abiertas(a).length - !abiertas(b).length);
+    return `<ul class="tarjetas">${orden.map((c) => {
+      const us = abiertas(c); const n = us.filter((x) => x.mejor !== null).length;
+      if (!us.length) return `<li><div class="tarjeta bloqueada"><strong>${esc(c.nombre)}</strong><small>No incluido en tu cuenta</small>${icono("candado")}</div></li>`;
+      return `<li><a class="tarjeta" href="#/estudiante/materias/${esc(m.id)}/${esc(c.id)}"><strong>${esc(c.nombre)}</strong><small>${us.length < c.unidades.length ? `${us.length} de ${c.unidades.length} unidades disponibles` : plural(us.length, "unidad", "unidades")}</small><span class="pie"><small>${n ? `${n} de ${us.length} practicadas` : "Sin empezar"}</small>${medidor(n, us.length)}</span></a></li>`;
+    }).join("")}</ul>`;
+  }
+
   v["estudiante"] = async () => {
     const [u, ms, hist, est] = await Promise.all([api().estudianteActual(), api().materias(), api().historial(), api().estadisticasPersonales()]);
     const abiertas = ms.flatMap(unidadesDe).filter((x) => x.acceso);
@@ -16,13 +29,17 @@
     const avisoCuenta = u.estado === "suspendida" ? "Tu cuenta está suspendida. Consulta al administrador."
       : u.estado === "vencida" ? "Tu acceso venció. Consulta al administrador para renovarlo."
       : u.estado === "sin-licencia" ? "Tu cuenta todavía no tiene una licencia. Consulta al administrador." : "";
+    const capituloDe = (x) => ms.flatMap((m) => m.capitulos).find((c) => c.unidades.includes(x));
+    const hechas = disponibles.filter((x) => x.mejor !== null).length;
     return { titulo: "Inicio", html: titulo(`Hola, ${u.nombre.split(" ")[0]}`, u.tipo ? `Cuenta ${tipo(u.tipo)}. ${vigencia(u)}.` : "")
       + (avisoCuenta ? `<p class="error">${avisoCuenta}</p>` : siguiente
-        ? `<div class="fila"><span><small>Te recomendamos</small><strong style="font-size:1.35rem">${esc(siguiente.nombre)}</strong><small>${siguiente.mejor === null ? "Aún no la has practicado" : `Tu mejor resultado: ${siguiente.mejor}%`}</small></span><a class="boton" href="#/estudiante/cuestionario/${esc(siguiente.id)}">Practicar</a></div>`
+        ? `<div class="destacado"><div><small>${hechas ? "Sigue con" : "Empieza por"}</small><h2>${esc(siguiente.nombre)}</h2><p>${esc(capituloDe(siguiente).nombre)}. ${siguiente.mejor === null ? "Aún no la has practicado" : `Tu mejor resultado: ${siguiente.mejor}%`}.</p><a class="boton" href="#/estudiante/cuestionario/${esc(siguiente.id)}">Practicar</a></div>
+          <dl class="resumen"><div><dt>Unidades practicadas</dt><dd>${hechas}<small> de ${disponibles.length}</small></dd>${medidor(hechas, disponibles.length)}</div>
+            <div><dt>Cuestionarios</dt><dd>${est.intentos}</dd></div><div><dt>Aciertos</dt><dd>${est.respondidas ? est.promedio + "%" : "–"}</dd></div></dl></div>`
         : abiertas.length ? vacio("Tu temario ya está disponible. Las preguntas se agregarán pronto.", '<a class="boton" href="#/estudiante/materias">Ver temario</a>')
         : vacio("Todavía no tienes unidades asignadas."))
-      + `<section><h2>Tu progreso</h2>${cifras([["Unidades disponibles", abiertas.length], ["Cuestionarios", est.intentos], ["Aciertos", est.respondidas ? est.promedio + "%" : "Sin datos"]])}</section>
-      <section><h2>Actividad reciente</h2>${hist.length ? `<ul class="lista">${hist.slice(0, 3).map(filaIntento).join("")}</ul>` : vacio("Aquí verás tus cuestionarios terminados.")}</section>` };
+      + (avisoCuenta ? "" : ms.filter((m) => m.publicada && m.capitulos.length).map((m) => `<section><div class="encabezado"><h2>${esc(m.nombre)}</h2><a class="enlace" href="#/estudiante/materias/${esc(m.id)}">Ver todo el temario</a></div>${tarjetas(m)}</section>`).join(""))
+      + `<section><div class="encabezado"><h2>Actividad reciente</h2>${hist.length ? '<a class="enlace" href="#/estudiante/historial">Ver historial</a>' : ""}</div>${hist.length ? `<ul class="lista">${hist.slice(0, 3).map(filaIntento).join("")}</ul>` : '<p class="nota">Aquí verás tus cuestionarios terminados.</p>'}</section>` };
   };
 
   v["estudiante/materias"] = async () => {

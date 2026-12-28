@@ -15,7 +15,10 @@
       <section><h2>Actividad reciente</h2>${e.recientes.length ? tabla(["Estudiante", "Unidad", "Fecha", "Resultado"], e.recientes.map((i) => [esc(i.usuario), esc(i.unidad), fecha(i.fecha), i.porcentaje + "%"])) : vacio("Todavía no hay cuestionarios terminados.")}</section>` };
   };
 
-  const acciones = (u) => `<div class="acciones de-cuenta"><a class="enlace" href="#/admin/usuarios/${esc(u.id)}" aria-label="Editar ${esc(u.nombre)}">Editar</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}/permisos" aria-label="Permisos de ${esc(u.nombre)}">Permisos (${u.permisos.length})</a><button class="enlace" data-eliminar="${esc(u.id)}" aria-label="Eliminar ${esc(u.nombre)}">Eliminar</button></div>`;
+  const acciones = (u) => `<div class="acciones de-cuenta"><a class="enlace" href="#/admin/usuarios/${esc(u.id)}" aria-label="Editar ${esc(u.nombre)}">Editar</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}/permisos" aria-label="Permisos de ${esc(u.nombre)}">Permisos (${u.permisos.length})</a><button class="enlace" data-reiniciar="${esc(u.id)}" aria-label="Reiniciar progreso de ${esc(u.nombre)}">Reiniciar progreso</button><button class="enlace" data-eliminar="${esc(u.id)}" aria-label="Eliminar ${esc(u.nombre)}">Eliminar</button></div>`;
+  const reiniciarProgreso = (u) => dialogo({ titulo: "¿Reiniciar el progreso?", aceptar: "Reiniciar progreso",
+    cuerpo: `<p><strong>${esc(u.nombre)}</strong><br>${esc(u.correo)}</p><p>Se borrarán su historial, sus resultados y sus estadísticas, y empezará desde cero. No se puede deshacer.</p><p style="color:var(--suave)">La cuenta, su contraseña y sus permisos no cambian.</p>`,
+    alGuardar: async () => { await api().reiniciarProgreso(u.id); aviso(`Progreso de ${u.nombre} reiniciado`); } });
   const eliminarCuenta = (u, alTerminar) => dialogo({ titulo: "¿Eliminar esta cuenta?", aceptar: "Eliminar cuenta",
     cuerpo: `<p><strong>${esc(u.nombre)}</strong><br>${esc(u.correo)}</p><p>Se borrarán también sus permisos, su historial y sus resultados. No se puede deshacer.</p><p style="color:var(--suave)">Si solo quieres quitarle el acceso por un tiempo, edítala y desmarca «Cuenta habilitada».</p>`,
     alGuardar: async () => { await api().eliminarUsuario(u.id); await alTerminar(); aviso("Cuenta eliminada"); } });
@@ -53,6 +56,8 @@
           lista.querySelector(`[data-laminas="${CSS.escape(u.id)}"]`)?.focus({ preventScroll: true });
         };
         lista.onclick = (e) => {
+          const r = e.target.closest("[data-reiniciar]");
+          if (r) reiniciarProgreso(us.find((x) => x.id === r.dataset.reiniciar));
           const b = e.target.closest("[data-eliminar]");
           if (b) eliminarCuenta(us.find((x) => x.id === b.dataset.eliminar), App.repintar);
         };
@@ -96,11 +101,12 @@
         <label class="marcar"><input type="checkbox" name="permanente" ${permanente ? "checked" : ""}>Cuenta permanente, sin vencimiento</label>
         <label class="marcar"><input type="checkbox" name="activa" ${u.activa ? "checked" : ""}>Cuenta habilitada</label>
         <label class="marcar"><input type="checkbox" name="laminas" ${u.laminas ? "checked" : ""}>Ver las imágenes del libro al responder</label><p class="error" role="alert"></p>
-        <div class="acciones"><button class="boton">Guardar cambios</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a><button type="button" class="enlace" data-eliminar>Eliminar cuenta</button></div></form>`,
+        <div class="acciones"><button class="boton">Guardar cambios</button><a class="boton sutil" href="#/admin/usuarios">Cancelar</a><button type="button" class="enlace" data-reiniciar>Reiniciar progreso</button><button type="button" class="enlace" data-eliminar>Eliminar cuenta</button></div></form>`,
       montar(raiz) {
         const f = raiz.querySelector("form");
         f.permanente.onchange = () => { f.vence.disabled = f.permanente.checked; };
         raiz.querySelector("[data-contrasena]").onclick = () => cambiarContrasena(u);
+        f.querySelector("[data-reiniciar]").onclick = () => reiniciarProgreso(u);
         f.querySelector("[data-eliminar]").onclick = () => eliminarCuenta(u, () => { location.hash = "#/admin/usuarios"; });
         f.onsubmit = async (e) => {
           e.preventDefault();
