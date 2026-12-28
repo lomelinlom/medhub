@@ -148,6 +148,7 @@
       if ((contrasena || "").length < 8) fallo("La contraseña debe tener al menos 8 caracteres.");
       await db.funcion("admin_cambiar_contrasena", { p_usuario: id, p_contrasena: contrasena });
     },
+    reiniciarProgreso: (id) => db.funcion("admin_reiniciar_progreso", { p_usuario: id }),
     eliminarUsuario: (id) => db.funcion("admin_eliminar_cuenta", { p_usuario: id }),
     guardarPermisos: (id, permisos) => db.funcion("admin_guardar_permisos", { p_usuario: id, p_permisos: permisos }),
     async cambiarVencimiento(id, vence) {
