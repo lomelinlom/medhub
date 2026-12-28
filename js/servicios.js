@@ -140,6 +140,11 @@
       await db.funcion("admin_guardar_cuenta", { p_usuario: d.id, p_nombre: nombre, p_suspendida: !d.activa, p_laminas: d.laminas ?? null });
       await guardarLicencia(d.id, d.tipo, d.permanente ? null : d.vence);
     },
+    async cambiarLaminas(id, ver) {
+      const u = await leerPersona(id);
+      await db.funcion("admin_guardar_cuenta", { p_usuario: id, p_nombre: u.nombre, p_suspendida: !u.activa, p_laminas: !!ver });
+    },
+    eliminarUsuario: (id) => db.funcion("admin_eliminar_cuenta", { p_usuario: id }),
     guardarPermisos: (id, permisos) => db.funcion("admin_guardar_permisos", { p_usuario: id, p_permisos: permisos }),
     async cambiarVencimiento(id, vence) {
       const u = await leerPersona(id);
