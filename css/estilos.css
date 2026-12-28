@@ -92,6 +92,7 @@ a.fila:hover strong { color: var(--vino-claro); }
 .tabla th { text-align: left; font-weight: 500; font-size: .85rem; color: var(--suave); padding: 0 14px 10px 0; }
 .tabla td { border-top: 1px solid var(--linea); padding: 13px 14px 13px 0; font-variant-numeric: tabular-nums; }
 .tabla td small { display: block; }
+.de-cuenta { gap: 0 18px; margin-top: 4px; }
 
 /* Formularios */
 .campo { display: grid; gap: 6px; } .campo > span { font-weight: 500; }
@@ -177,7 +178,7 @@ dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14
   .cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; } .tabla thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .tabla tr { border-top: 1px solid var(--linea); padding: 12px 0; }
-  .tabla td { border: 0; padding: 4px 0; display: flex; justify-content: space-between; gap: 16px; text-align: right; } .tabla td::before { content: attr(data-col); color: var(--suave); text-align: left; }
+  .tabla td { border: 0; padding: 4px 0; display: flex; justify-content: space-between; gap: 16px; text-align: right; } .tabla td::before { content: attr(data-col); color: var(--suave); text-align: left; } .tabla td:has(.de-cuenta) { display: block; text-align: left; } .tabla td:has(.de-cuenta)::before { content: none; }
   .permiso { flex-wrap: wrap; padding-block: 8px; gap: 4px 12px; } .permiso.n1 { padding-left: 16px; } .permiso.n2 { padding-left: 32px; } .permiso .marcar { flex: 1 1 100%; } .permiso input[type=date] { margin-left: 28px; } .permiso small { margin-left: 28px; }
   .barras li { grid-template-columns: 1fr 44px; gap: 4px 12px; } .barras .pista { grid-row: 2; grid-column: 1 / -1; }
 }
