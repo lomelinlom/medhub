@@ -86,6 +86,8 @@
       await db.entrar(texto(correo, "Correo"), contrasena || fallo("Completa el campo «Contraseña»."));
       perfil = null;
     },
+    // Falla con `sinSesion` si la sesión se cerró en el servidor, por ejemplo al cambiar la contraseña.
+    comprobarSesion: () => (db.usuario() ? db.leer("roles?select=*&limit=1") : null),
     // Cada persona cambia la suya; el administrador cambia la de un estudiante con cambiarContrasena.
     async cambiarMiContrasena(actual, nueva, repetida) {
       if (!actual) fallo("Escribe tu contraseña actual.");

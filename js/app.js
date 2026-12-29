@@ -55,14 +55,14 @@
     alGuardar: async (f) => { await App.servicios.cambiarMiContrasena(f.actual.value, f.nueva.value, f.repetida.value); aviso("Contraseña cambiada"); } });
 
   let turno = 0;
-  async function pintar() {
+  async function pintar(mensaje) {
     const mio = ++turno;
     const ruta = decodeURIComponent(location.hash.replace(/^#\/?/, "")).replace(/\/$/, "");
     let area = ruta.split("/")[0];
     let sesion = null; let vista;
     try {
       sesion = await App.servicios.sesion();
-      if (!sesion) vista = entrada();
+      if (!sesion) vista = entrada(mensaje);
       else if (area !== casa(sesion)) { if (mio === turno) location.replace("#/" + casa(sesion)); return; } // Cada persona, en su área
       else {
         let params; let fabrica;
@@ -102,7 +102,16 @@
     raiz.querySelector("[data-salir]").onclick = async () => { await App.servicios.salir(); location.hash = "#/"; await pintar(); };
   }
 
-  App.repintar = pintar;
+  // Si la sesión se cerró en el servidor, vuelve a la entrada aunque la persona no toque nada.
+  async function vigilar() {
+    if (document.hidden || !raiz.classList.contains("con-marco")) return;
+    try { await App.servicios.comprobarSesion(); } catch (e) { if (e.sinSesion) await pintar(e.message); }
+  }
+  setInterval(vigilar, 60000);
+  document.addEventListener("visibilitychange", vigilar);
+
+  App.vigilar = vigilar;
+  App.repintar = () => pintar();
   addEventListener("hashchange", async () => { await pintar(); scrollTo(0, 0); raiz.querySelector("h1")?.focus({ preventScroll: true }); });
   pintar();
 })();
