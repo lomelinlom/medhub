@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo, plegable, porTema, botonesPlegar, conectarPlegar, puntos, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica } = App.ui;
+  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, puntos, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica } = App.ui;
   const api = () => App.servicios; // Se lee al usarse, para poder sustituir el servicio
   const v = App.vistas;
   const unidadesDe = (m) => m.capitulos.flatMap((c) => c.unidades);
@@ -59,7 +59,7 @@
   };
 
   const notaAcceso = (us) => { const n = us.filter((u) => u.acceso).length; return n === us.length ? plural(n, "subtema", "subtemas") : n ? `${n} de ${us.length} disponibles` : "Bloqueado"; };
-  const temas = (c) => (c.unidades.length ? porTema(c, filaUnidad, notaAcceso) : vacio("Este capítulo aún no tiene unidades."));
+  const temas = (c, rs) => (c.unidades.length ? porTema(c, filaUnidad, notaAcceso, rs) : vacio("Este capítulo aún no tiene unidades."));
 
   async function materiaPublicada(id) {
     const m = await api().materia(id);
@@ -68,18 +68,18 @@
   }
 
   v["estudiante/materias/:materia"] = async (p) => {
-    const m = await materiaPublicada(p.materia);
+    const [m, rs] = await Promise.all([materiaPublicada(p.materia), api().resumenes()]);
     return { titulo: m.nombre, html: migas([["Materias", "#/estudiante/materias"]]) + titulo(m.nombre, m.descripcion)
-      + (m.capitulos.length ? interruptorClinica() + botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, notaAcceso(c.unidades), temas(c))).join("") : vacio("Esta materia aún no tiene capítulos.")),
-      montar(raiz) { if (m.capitulos.length) { conectarPlegar(raiz); conectarClinica(raiz); } } };
+      + (m.capitulos.length ? interruptorClinica() + botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, notaAcceso(c.unidades), temas(c, rs))).join("") : vacio("Esta materia aún no tiene capítulos.")),
+      montar(raiz) { if (m.capitulos.length) { conectarPlegar(raiz); conectarClinica(raiz); conectarResumenes(raiz); } } };
   };
 
   v["estudiante/materias/:materia/:capitulo"] = async (p) => {
-    const m = await materiaPublicada(p.materia);
+    const [m, rs] = await Promise.all([materiaPublicada(p.materia), api().resumenes()]);
     const c = m.capitulos.find((x) => x.id === p.capitulo);
     if (!c) throw new Error("No se encontró el capítulo.");
     return { titulo: c.nombre, html: migas([["Materias", "#/estudiante/materias"], [m.nombre, `#/estudiante/materias/${m.id}`]]) + titulo(c.nombre, avance(c.unidades))
-      + temas(c) };
+      + temas(c, rs), montar: conectarResumenes };
   };
 
   // Figura a la derecha de la respuesta; al tocarla se abre en grande

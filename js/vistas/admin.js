@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion } = App.ui;
+  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion } = App.ui;
   const api = () => App.servicios;
   const v = App.vistas;
   const persona = (u) => `<span><a class="enlace" href="#/admin/usuarios/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`;
@@ -222,13 +222,14 @@
   const filaContenido = (x) => `<li><div class="fila"><span><strong>${esc(x.nombre)}</strong><small>${cantidad(x)}${x.demo ? ", incluida en Demo" : ""}</small></span><button class="enlace" data-eu="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button><a class="enlace" href="#/admin/preguntas/${esc(x.id)}" aria-label="Preguntas de ${esc(x.nombre)}">Preguntas</a></div></li>`;
 
   v["admin/contenido/:materia"] = async (p) => {
-    const m = (await api().contenido()).find((x) => x.id === p.materia);
+    const [ms, rs] = await Promise.all([api().contenido(), api().resumenes()]);
+    const m = ms.find((x) => x.id === p.materia);
     if (!m) throw new Error("No se encontró la materia.");
     return { titulo: m.nombre, html: migas([["Materias y preguntas", "#/admin/contenido"]])
       + titulo(m.nombre, `${m.publicada ? "Publicada" : "Sin publicar"}. ${m.descripcion}`, '<div class="acciones"><button class="boton sutil" data-editar>Editar materia</button><button class="boton" data-capitulo>Nuevo capítulo</button></div>')
       + (m.capitulos.length ? botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, plural(c.unidades.length, "unidad", "unidades"),
         `<div class="acciones"><button class="enlace" data-ec="${esc(c.id)}" aria-label="Renombrar ${esc(c.nombre)}">Renombrar capítulo</button><button class="enlace" data-nu="${esc(c.id)}" aria-label="Agregar unidad a ${esc(c.nombre)}">Agregar unidad</button></div>`
-        + (c.unidades.length ? porTema(c, filaContenido, (us) => plural(us.length, "unidad", "unidades")) : vacio("Sin unidades todavía.")))).join("") : vacio("Agrega el primer capítulo para empezar.")),
+        + (c.unidades.length ? porTema(c, filaContenido, (us) => plural(us.length, "unidad", "unidades"), rs) : vacio("Sin unidades todavía.")))).join("") : vacio("Agrega el primer capítulo para empezar.")),
       montar(raiz) {
         const cada = (a, f) => raiz.querySelectorAll(`[data-${a}]`).forEach((b) => { b.onclick = () => f(b.dataset[a]); });
         const us = m.capitulos.flatMap((c) => c.unidades);
@@ -237,6 +238,7 @@
         cada("ec", (id) => editarNombre("Renombrar capítulo", m.capitulos.find((c) => c.id === id).nombre, (nombre) => api().guardarCapitulo({ id, nombre })));
         cada("nu", (id) => editarUnidad("Nueva unidad", { nombre: "", tema: "", detalle: "", demo: false }, (d) => api().guardarUnidad({ ...d, capituloId: id })));
         cada("eu", (id) => editarUnidad("Editar unidad", us.find((x) => x.id === id), (d) => api().guardarUnidad({ ...d, id })));
+        conectarResumenes(raiz);
         if (m.capitulos.length) conectarPlegar(raiz);
       } };
   };
