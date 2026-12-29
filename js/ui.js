@@ -16,6 +16,8 @@
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     cerrar: '<path d="M6 6l12 12M18 6L6 18"/>',
     si: '<path d="M4 12l5 6L20 6"/>',
+    documento: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
+    avance: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
     mas: '<path d="M12 5v14M5 12h14"/>',
   };
   const icono = (n) => `<svg class="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${trazos[n]}</svg>`;
@@ -40,6 +42,7 @@
     if (new Date(f) < new Date()) return n === 0 ? "Venció hoy" : `Venció hace ${-n} ${n === -1 ? "día" : "días"}`;
     return n === 0 ? "Vence hoy" : `${n === 1 ? "Queda 1 día" : `Quedan ${n} días`}`;
   };
+  const hace = (f) => { if (!f) return "Nunca"; const n = -dias(f); return n <= 0 ? "Hoy" : n === 1 ? "Ayer" : n < 7 ? `Hace ${n} días` : fecha(f); };
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
   const titulo = (t, detalle = "", accion = "") => `<header class="titulo"><div><h1 tabindex="-1">${esc(t)}</h1>${detalle ? `<p>${esc(detalle)}</p>` : ""}</div>${accion}</header>`;
@@ -53,6 +56,8 @@
 
   const tabla = (columnas, filas) => `<table class="tabla"><thead><tr>${columnas.map((c) => `<th scope="col">${esc(c)}</th>`).join("")}</tr></thead>
     <tbody>${filas.map((f) => `<tr>${f.map((c, i) => `<td data-col="${esc(columnas[i])}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+
+  const medidor = (n, total) => `<span class="medidor" aria-hidden="true"><i style="width:${total ? Math.round((n / total) * 100) : 0}%"></i></span>`;
 
   // Barras horizontales de porcentaje. Cada fila lleva su valor en texto.
   const barras = (datos) => `<ul class="barras">${datos.map((d) => `<li title="${esc(`${d.nombre}: ${d.aciertos} de ${d.total} correctas`)}">
@@ -104,11 +109,11 @@
     if (k) abiertos[e.target.open ? "add" : "delete"](k);
   }, true);
   const plegable = (k, t, nota, cuerpo, clase = "", extra = "") => `<details class="plegable ${clase}" data-plegable="${esc(k)}" ${abiertos.has(k) ? "open" : ""}>
-    <summary>${icono("flecha")}<span>${esc(t)}</span>${extra}<small>${nota}</small></summary><div>${cuerpo}</div></details>`;
+    <summary>${icono("flecha")}<span>${esc(t)}</span><small>${nota}</small>${extra}</summary><div>${cuerpo}</div></details>`;
   // Unidades de un capítulo reunidas por tema; las que no tienen tema van sueltas.
   // `resumenes` relaciona "capítulo/tema" con su PDF.
   function porTema(c, fila, nota, resumenes = {}) {
-    const boton = (t) => { const a = resumenes[`${c.id}/${t}`]; return a ? `<button type="button" class="resumen-pdf" data-resumen="${esc(a)}" aria-label="Abrir el resumen en PDF de ${esc(t)}">Resumen PDF</button>` : ""; };
+    const boton = (t) => { const a = resumenes[`${c.id}/${t}`]; return a ? `<button type="button" class="resumen-pdf" data-resumen="${esc(a)}" aria-label="Abrir el resumen en PDF de ${esc(t)}">${icono("documento")}Resumen</button>` : ""; };
     const temas = new Map();
     c.unidades.forEach((u) => temas.set(u.tema || "", [...(temas.get(u.tema || "") || []), u]));
     return [...temas].map(([t, us]) => { const lista = `<ul class="lista">${us.map(fila).join("")}</ul>`; return t ? plegable(`${c.id}/${t}`, t, nota(us), lista, "tema", boton(t)) : lista; }).join("");
@@ -143,6 +148,14 @@
     return `<p${l.startsWith("Etimología") ? ' class="etimologia"' : ""}>${m ? `<strong>${esc(m[1])}:</strong>${esc(m[2] || "")}` : esc(l)}</p>`;
   }).join("")}</div>`;
 
+  // Preguntas contestadas: qué eligió y cuál era la correcta. `eligio` es el texto que acompaña a la respuesta.
+  const revision = (detalle, eligio = "Tu respuesta") => `<ol class="revision">${detalle.map((d, i) => {
+    const bien = d.elegida === d.correcta;
+    return `<li><p class="marca-resultado ${bien ? "correcta" : "incorrecta"}">${icono(bien ? "si" : "cerrar")}${bien ? "Correcta" : d.elegida === null ? "Sin responder" : "Incorrecta"}</p>
+          ${marcaClinica(d.clinica)}<h3>${i + 1}. ${esc(d.enunciado)}</h3>${bien || d.elegida === null ? "" : `<p>${esc(eligio)}: ${esc(d.opciones[d.elegida])}</p>`}
+          <p>Respuesta correcta: <strong>${esc(d.opciones[d.correcta])}</strong></p>${d.explicacion ? `<details class="explicar"><summary class="boton sutil">Explicar</summary>${explicacion(d.explicacion)}</details>` : ""}</li>`;
+  }).join("")}</ol>`;
+
   // Interruptor «Clínica»: una sola preferencia para todos los apartados, apagada al inicio.
   let clinica = false;
   try { clinica = localStorage.getItem("medhub-clinica") === "si"; } catch { /* sin almacenamiento: vale solo para esta visita */ }
@@ -158,5 +171,5 @@
     };
   }
 
-  App.ui = { cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
+  App.ui = { hace, medidor, revision, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
 })();

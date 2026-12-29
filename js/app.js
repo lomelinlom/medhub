@@ -6,12 +6,12 @@
   const menus = {
     estudiante: [["Inicio", "#/estudiante", "inicio"], ["Materias", "#/estudiante/materias", "libro"],
       ["Historial", "#/estudiante/historial", "reloj"], ["Estadísticas", "#/estudiante/estadisticas", "barras"]],
-    admin: [["Dashboard", "#/admin", "panel"], ["Usuarios", "#/admin/usuarios", "usuarios"], ["Permisos", "#/admin/permisos", "llave"],
+    admin: [["Dashboard", "#/admin", "panel"], ["Usuarios", "#/admin/usuarios", "usuarios"], ["Progreso", "#/admin/progreso", "avance"], ["Permisos", "#/admin/permisos", "llave"],
       ["Vencimientos", "#/admin/vencimientos", "fecha"], ["Materias y preguntas", "#/admin/contenido", "libro"], ["Estadísticas", "#/admin/estadisticas", "barras"]],
   };
 
   // Pantallas que pertenecen a otra sección del menú
-  const seccion = { "estudiante/cuestionario": "estudiante/materias", "estudiante/resultados": "estudiante/historial", "admin/preguntas": "admin/contenido" };
+  const seccion = { "estudiante/cuestionario": "estudiante/materias", "estudiante/resultados": "estudiante/historial", "admin/preguntas": "admin/contenido", "admin/resultados": "admin/progreso" };
 
   const casa = (sesion) => (sesion.rol === "administrador" ? "admin" : "estudiante");
 

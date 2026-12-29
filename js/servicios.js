@@ -52,7 +52,14 @@
   const INTENTO = "select=id,unidad_id,aciertos,total,entregado_en,unidades(nombre,capitulos(nombre))";
   const intento = (i) => ({ id: i.id, fecha: i.entregado_en, unidadId: i.unidad_id, unidad: i.unidades?.nombre ?? "Unidad no disponible",
     capitulo: i.unidades?.capitulos?.nombre ?? "Capítulo no disponible", aciertos: i.aciertos, total: i.total, porcentaje: pct(i.aciertos, i.total) });
-  const historial = async () => (await db.leerTodo(`intentos?usuario_id=eq.${db.usuario()}&${INTENTO}&order=entregado_en.desc,id.asc`)).map(intento);
+  const historialDe = async (id) => (await db.leerTodo(`intentos?usuario_id=eq.${id}&${INTENTO}&order=entregado_en.desc,id.asc`)).map(intento);
+  const historial = () => historialDe(db.usuario());
+  const REVISION = "respuestas_estudiante(orden,enunciado,opciones,elegida,correcta,explicacion,clinica)&respuestas_estudiante.order=orden.asc";
+
+  // Lo que una cuenta puede abrir según su tipo y permisos (la base de datos es quien lo hace cumplir)
+  const incluye = (u, m, c, x) => m.publicada && (u.tipo === "demo" ? x.demo : u.tipo === "completa" && u.permisos.some((p) => p.id === ({ materia: m.id, capitulo: c.id, unidad: x.id })[p.ambito]));
+  const reciente = (a, b) => (!a || (b && new Date(b) > new Date(a)) ? b ?? null : a);
+  const totales = (is) => ({ intentos: is.length, respondidas: suma(is, "total"), promedio: pct(suma(is, "aciertos"), suma(is, "total")) });
 
   function agrupar(lista, clave, id = clave) {
     const g = new Map();
@@ -116,7 +123,7 @@
       p_respuestas: Object.fromEntries(Object.entries(respuestas).map(([p, i]) => [p, opcionesPorPregunta.get(p)?.[i]])) }),
     async resultado(id) {
       const [filas, mias] = await Promise.all([
-        db.leer(`intentos?id=eq.${valido(id, "el resultado")}&usuario_id=eq.${db.usuario()}&${INTENTO},respuestas_estudiante(orden,enunciado,opciones,elegida,correcta,explicacion,clinica)&respuestas_estudiante.order=orden.asc`),
+        db.leer(`intentos?id=eq.${valido(id, "el resultado")}&usuario_id=eq.${db.usuario()}&${INTENTO},${REVISION}`),
         db.funcion("mis_unidades")]);
       const i = uno(filas, "el resultado");
       return { ...intento(i), acceso: !!mias.find((x) => x.unidad_id === i.unidad_id)?.acceso, detalle: i.respuestas_estudiante };
@@ -124,7 +131,7 @@
     historial,
     async estadisticasPersonales() {
       const h = await historial();
-      return { intentos: h.length, respondidas: suma(h, "total"), promedio: pct(suma(h, "aciertos"), suma(h, "total")),
+      return { ...totales(h),
         unidades: new Set(h.map((i) => i.unidadId)).size, evolucion: h.slice(0, 10).reverse(),
         porCapitulo: agrupar(h, "capitulo").sort((a, b) => b.porcentaje - a.porcentaje) };
     },
@@ -132,6 +139,40 @@
     // ---- Administrador ----
     async usuarios() { return (await db.leerTodo(`perfiles?rol=eq.estudiante&${PERSONA}&order=creado_en.asc,id.asc`)).map(persona); },
     usuario: leerPersona,
+    // Una fila por cuenta: cuánto ha practicado y cuándo estuvo activa. Primero la más reciente.
+    async progresos() {
+      const [us, ms, filas, act] = await Promise.all([this.usuarios(), db.leer(`materias?${CATALOGO}`),
+        db.leerTodo("intentos?select=id,usuario_id,unidad_id,aciertos,total,entregado_en&order=entregado_en.desc,id.asc"), db.funcion("admin_actividad")]);
+      const info = new Map(act.map((a) => [a.usuario_id, a]));
+      return us.map((u) => {
+        const is = filas.filter((f) => f.usuario_id === u.id);
+        const hechas = new Set(is.map((f) => f.unidad_id));
+        const abiertas = ms.flatMap((m) => m.capitulos.flatMap((c) => c.unidades.filter((x) => incluye(u, m, c, x) || hechas.has(x.id))));
+        const a = info.get(u.id);
+        return { ...u, ...totales(is), practicadas: abiertas.filter((x) => hechas.has(x.id)).length, unidades: abiertas.length,
+          aMedias: a?.a_medias ?? 0, ultima: reciente(a?.ultimo_acceso, is[0]?.entregado_en) };
+      }).sort((a, b) => new Date(b.ultima || 0) - new Date(a.ultima || 0));
+    },
+    // Todo lo que ha hecho una cuenta, capítulo por capítulo
+    async progreso(id) {
+      const u = await leerPersona(id);
+      const [ms, h, medias, act] = await Promise.all([db.leer(`materias?${CATALOGO}`), historialDe(id), db.funcion("admin_a_medias", { p_usuario: id }), db.funcion("admin_actividad")]);
+      const capitulos = ms.flatMap((m) => m.capitulos.map((c) => {
+        const unidades = c.unidades.map((x) => {
+          const is = h.filter((i) => i.unidadId === x.id);
+          return { id: x.id, nombre: x.nombre, incluida: incluye(u, m, c, x), intentos: is.length, mejor: is.length ? Math.max(...is.map((i) => i.porcentaje)) : null,
+            ultimo: is[0] ?? null, aMedias: medias.filter((f) => f.unidad_id === x.id) };
+        }).filter((x) => x.incluida || x.intentos || x.aMedias.length);
+        return { id: c.id, nombre: c.nombre, unidades, practicadas: unidades.filter((x) => x.intentos).length, ...totales(h.filter((i) => c.unidades.some((x) => x.id === i.unidadId))) };
+      })).filter((c) => c.unidades.length);
+      return { cuenta: u, ...totales(h), capitulos, historial: h, evolucion: h.slice(0, 10).reverse(),
+        practicadas: suma(capitulos, "practicadas"), unidades: capitulos.reduce((s, c) => s + c.unidades.length, 0),
+        ultimoAcceso: act.find((a) => a.usuario_id === id)?.ultimo_acceso ?? null };
+    },
+    async resultadoDe(id) {
+      const i = uno(await db.leer(`intentos?id=eq.${valido(id, "el resultado")}&${INTENTO},perfiles(id,nombre,correo),${REVISION}`), "el resultado");
+      return { ...intento(i), cuenta: { id: i.perfiles.id, nombre: i.perfiles.nombre || i.perfiles.correo }, detalle: i.respuestas_estudiante };
+    },
     // La cuenta se crea en el servidor; después se le asigna la licencia.
     async crearUsuario(d) {
       const nombre = texto(d.nombre, "Nombre");
