@@ -24,7 +24,7 @@
     alGuardar: async () => { await api().eliminarUsuario(u.id); await alTerminar(); aviso("Cuenta eliminada"); } });
 
   const cambiarContrasena = (u) => dialogo({ titulo: `Cambiar contraseña de ${u.nombre}`, aceptar: "Cambiar contraseña",
-    cuerpo: campo("Contraseña nueva", '<input name="contrasena" autocomplete="off" autocapitalize="none" spellcheck="false">', "Al menos 8 caracteres. Anótala para dársela al estudiante: no volverá a mostrarse. La anterior dejará de servir."),
+    cuerpo: campo("Contraseña nueva", '<input name="contrasena" autocomplete="off" autocapitalize="none" spellcheck="false">', "Al menos 8 caracteres. Anótala para dársela al estudiante: no volverá a mostrarse. La anterior dejará de servir y se cerrará su sesión donde la tenga abierta."),
     alGuardar: async (f) => { await api().cambiarContrasena(u.id, f.contrasena.value); aviso("Contraseña cambiada"); } });
 
   v["admin/usuarios"] = async () => {
