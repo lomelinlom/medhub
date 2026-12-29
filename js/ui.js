@@ -94,7 +94,9 @@
     const form = d.querySelector("form");
     form.onsubmit = async (e) => {
       e.preventDefault();
-      try { await alGuardar(form); cerrar(); } catch (x) { d.querySelector(".error").textContent = x.message; }
+      const b = form.querySelector(".boton:not(.sutil)");
+      b.disabled = true; // Evita enviarlo dos veces
+      try { await alGuardar(form); cerrar(); } catch (x) { d.querySelector(".error").textContent = x.message; b.disabled = false; }
     };
     alAbrir?.(form);
     d.showModal();

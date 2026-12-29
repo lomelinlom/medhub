@@ -86,6 +86,15 @@
       await db.entrar(texto(correo, "Correo"), contrasena || fallo("Completa el campo «Contraseña»."));
       perfil = null;
     },
+    // Cada persona cambia la suya; el administrador cambia la de un estudiante con cambiarContrasena.
+    async cambiarMiContrasena(actual, nueva, repetida) {
+      if (!actual) fallo("Escribe tu contraseña actual.");
+      if ((nueva || "").length < 8) fallo("La contraseña nueva debe tener al menos 8 caracteres.");
+      if (new TextEncoder().encode(nueva).length > 72) fallo("La contraseña nueva es demasiado larga.");
+      if (nueva !== repetida) fallo("Las contraseñas nuevas no coinciden.");
+      if (nueva === actual) fallo("La contraseña nueva debe ser distinta de la actual.");
+      await db.cambiarContrasena((await this.sesion()).correo, actual, nueva);
+    },
     async salir() { perfil = null; laminas.forEach((x) => URL.revokeObjectURL(x)); laminas.clear(); opcionesPorPregunta.clear(); await db.salir(); },
 
     // ---- Estudiante ----

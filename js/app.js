@@ -1,6 +1,6 @@
 // Navegación por hash (#/ruta): funciona al abrir index.html sin servidor.
 (function () {
-  const { esc, icono, vacio, campo } = App.ui;
+  const { esc, icono, vacio, campo, dialogo, aviso } = App.ui;
   const raiz = document.getElementById("app");
 
   const menus = {
@@ -18,7 +18,7 @@
   // No hay registro: las cuentas las crea el administrador.
   const entrada = (mensaje = "") => ({ titulo: "Entrar", html: `<main class="entrar" id="contenido"><p class="marca">${esc(App.config.nombre)}</p><h1 tabindex="-1">Entra a tu cuenta</h1>
       <form class="formulario" novalidate>${campo("Correo", '<input name="correo" type="email" autocomplete="username">')}${campo("Contraseña", '<input name="contrasena" type="password" autocomplete="current-password">')}
-      <p class="error" role="alert">${esc(mensaje)}</p><button class="boton">Entrar</button></form></main>`,
+      <p class="error" role="alert">${esc(mensaje)}</p><button class="boton">Entrar</button><p class="nota">¿Olvidaste tu contraseña? Pide al administrador que te ponga una nueva.</p></form></main>`,
     montar(main) {
       const f = main.querySelector("form");
       f.onsubmit = async (e) => {
@@ -44,9 +44,15 @@
       <header class="barra-movil"><button class="solo-icono" data-menu aria-expanded="false" aria-controls="lateral" aria-label="Abrir menú">${icono("menu")}</button><a class="marca" href="#/">${esc(App.config.nombre)}</a></header>
       <aside id="lateral"><a class="marca" href="#/">${esc(App.config.nombre)}</a>
         <nav aria-label="Principal">${menus[area].map(([t, h, i]) => `<a href="${h}" ${h.slice(2) === activo ? 'aria-current="page"' : ""}>${icono(i)}${t}</a>`).join("")}</nav>
-        <div class="cuenta"><strong>${esc(sesion.nombre)}</strong><span>${area === "admin" ? "Administrador" : "Estudiante"}</span><button class="enlace" data-salir>Cerrar sesión</button></div></aside>
+        <div class="cuenta"><strong>${esc(sesion.nombre)}</strong><span>${area === "admin" ? "Administrador" : "Estudiante"}</span><button class="enlace" data-mi-contrasena>Cambiar contraseña</button><button class="enlace" data-salir>Cerrar sesión</button></div></aside>
       <div class="velo" data-velo></div><main id="contenido">${contenido}</main>`;
   }
+
+  const cambiarMiContrasena = () => dialogo({ titulo: "Cambiar mi contraseña", aceptar: "Cambiar contraseña",
+    cuerpo: campo("Contraseña actual", '<input name="actual" type="password" autocomplete="current-password">')
+      + campo("Contraseña nueva", '<input name="nueva" type="password" autocomplete="new-password">', "Al menos 8 caracteres.")
+      + campo("Repite la contraseña nueva", '<input name="repetida" type="password" autocomplete="new-password">'),
+    alGuardar: async (f) => { await App.servicios.cambiarMiContrasena(f.actual.value, f.nueva.value, f.repetida.value); aviso("Contraseña cambiada"); } });
 
   let turno = 0;
   async function pintar() {
@@ -92,6 +98,7 @@
     raiz.querySelector("[data-velo]").onclick = () => menu(false);
     raiz.onkeydown = (e) => { if (e.key === "Escape" && raiz.classList.contains("menu-abierto")) { menu(false); boton.focus(); } };
     raiz.querySelector(".saltar").onclick = (e) => { e.preventDefault(); raiz.querySelector("h1")?.focus(); };
+    raiz.querySelector("[data-mi-contrasena]").onclick = () => { menu(false); cambiarMiContrasena(); };
     raiz.querySelector("[data-salir]").onclick = async () => { await App.servicios.salir(); location.hash = "#/"; await pintar(); };
   }
 

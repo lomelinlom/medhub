@@ -44,6 +44,8 @@
   function traducir(estado, d) {
     const propio = d.message && (d.code === "P0001" || (d.code === "42501" && !/^(permission denied|new row)/.test(d.message)));
     if (propio) return d.message;
+    if (d.error_code === "weak_password") return "Esa contraseña es muy fácil de adivinar. Elige otra.";
+    if (d.error_code === "same_password") return "La contraseña nueva debe ser distinta de la actual.";
     if (d.code === "42501" || estado === 403) return "Tu cuenta no tiene permiso para hacer esto.";
     if (estado >= 500) return "El servicio no responde. Inténtalo más tarde.";
     return "No se pudo completar la operación.";
@@ -75,6 +77,12 @@
     archivo,
     usuario: () => sesion?.usuario ?? null,
     entrar: (email, password) => pedirSesion("password", { email, password }),
+    // Comprueba primero la contraseña actual. Al cambiarla, Supabase cierra las demás sesiones de la cuenta.
+    async cambiarContrasena(email, actual, nueva) {
+      try { await pedirSesion("password", { email, password: actual }); }
+      catch (e) { throw e.rechazada ? new Error("La contraseña actual no es correcta.") : e; }
+      await datos("user", { metodo: "PUT", cuerpo: { password: nueva }, base: "/auth/v1/" });
+    },
     async salir() {
       const token = sesion?.acceso;
       guardar(null);
