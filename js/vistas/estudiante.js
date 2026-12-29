@@ -1,13 +1,11 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, puntos, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica } = App.ui;
+  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, puntos, cantidad, marcaClinica, explicacion, medidor, revision, conClinica, interruptorClinica, conectarClinica } = App.ui;
   const api = () => App.servicios; // Se lee al usarse, para poder sustituir el servicio
   const v = App.vistas;
   const unidadesDe = (m) => m.capitulos.flatMap((c) => c.unidades);
   const avance = (us) => `${us.filter((u) => u.mejor !== null).length} de ${plural(us.length, "unidad practicada", "unidades practicadas")}`;
 
   const filaIntento = (i) => `<li><a class="fila" href="#/estudiante/resultados/${esc(i.id)}"><span><strong>${esc(i.unidad)}</strong><small>${esc(i.capitulo)}, ${fecha(i.fecha)}</small></span><span>${i.aciertos}/${i.total}</span>${icono("flecha")}</a></li>`;
-
-  const medidor = (n, total) => `<span class="medidor" aria-hidden="true"><i style="width:${total ? Math.round((n / total) * 100) : 0}%"></i></span>`;
 
   // Capítulos de una materia: primero los que la cuenta puede abrir
   function tarjetas(m) {
@@ -193,12 +191,7 @@
     return { titulo: "Resultado", html: migas([["Historial", "#/estudiante/historial"]]) + titulo(r.unidad, `${r.capitulo}, ${fecha(r.fecha)}`)
       + `<p class="puntaje">${r.porcentaje}%</p><p style="margin:12px 0 24px">${r.aciertos} de ${plural(r.total, "respuesta correcta", "respuestas correctas")}</p>
       <div class="acciones">${r.acceso ? `<a class="boton" href="#/estudiante/cuestionario/${esc(r.unidadId)}">Repetir</a>` : ""}<a class="boton sutil" href="#/estudiante/materias">Ver materias</a></div>
-      <section><h2>Revisión</h2>${r.detalle.length ? "" : vacio("La revisión solo está disponible mientras tu cuenta esté vigente.")}<ol class="revision">${r.detalle.map((d, i) => {
-        const bien = d.elegida === d.correcta;
-        return `<li><p class="marca-resultado ${bien ? "correcta" : "incorrecta"}">${icono(bien ? "si" : "cerrar")}${bien ? "Correcta" : d.elegida === null ? "Sin responder" : "Incorrecta"}</p>
-          ${marcaClinica(d.clinica)}<h3>${i + 1}. ${esc(d.enunciado)}</h3>${bien || d.elegida === null ? "" : `<p>Tu respuesta: ${esc(d.opciones[d.elegida])}</p>`}
-          <p>Respuesta correcta: <strong>${esc(d.opciones[d.correcta])}</strong></p>${d.explicacion ? `<details class="explicar"><summary class="boton sutil">Explicar</summary>${explicacion(d.explicacion)}</details>` : ""}</li>`;
-      }).join("")}</ol></section>` };
+      <section><h2>Revisión</h2>${r.detalle.length ? "" : vacio("La revisión solo está disponible mientras tu cuenta esté vigente.")}${revision(r.detalle)}</section>` };
   };
 
   v["estudiante/historial"] = async () => {

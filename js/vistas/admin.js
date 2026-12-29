@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion } = App.ui;
+  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion, medidor, revision, hace } = App.ui;
   const api = () => App.servicios;
   const v = App.vistas;
   const persona = (u) => `<span><a class="enlace" href="#/admin/usuarios/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`;
@@ -15,7 +15,7 @@
       <section><h2>Actividad reciente</h2>${e.recientes.length ? tabla(["Estudiante", "Unidad", "Fecha", "Resultado"], e.recientes.map((i) => [esc(i.usuario), esc(i.unidad), fecha(i.fecha), i.porcentaje + "%"])) : vacio("Todavía no hay cuestionarios terminados.")}</section>` };
   };
 
-  const acciones = (u) => `<div class="acciones de-cuenta"><a class="enlace" href="#/admin/usuarios/${esc(u.id)}" aria-label="Editar ${esc(u.nombre)}">Editar</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}/permisos" aria-label="Permisos de ${esc(u.nombre)}">Permisos (${u.permisos.length})</a><button class="enlace" data-reiniciar="${esc(u.id)}" aria-label="Reiniciar progreso de ${esc(u.nombre)}">Reiniciar progreso</button><button class="enlace" data-eliminar="${esc(u.id)}" aria-label="Eliminar ${esc(u.nombre)}">Eliminar</button></div>`;
+  const acciones = (u) => `<div class="acciones de-cuenta"><a class="enlace" href="#/admin/progreso/${esc(u.id)}" aria-label="Ver el progreso de ${esc(u.nombre)}">Ver progreso</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}" aria-label="Editar ${esc(u.nombre)}">Editar</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}/permisos" aria-label="Permisos de ${esc(u.nombre)}">Permisos (${u.permisos.length})</a><button class="enlace" data-reiniciar="${esc(u.id)}" aria-label="Reiniciar progreso de ${esc(u.nombre)}">Reiniciar progreso</button><button class="enlace" data-eliminar="${esc(u.id)}" aria-label="Eliminar ${esc(u.nombre)}">Eliminar</button></div>`;
   const reiniciarProgreso = (u) => dialogo({ titulo: "¿Reiniciar el progreso?", aceptar: "Reiniciar progreso",
     cuerpo: `<p><strong>${esc(u.nombre)}</strong><br>${esc(u.correo)}</p><p>Se borrarán su historial, sus resultados y sus estadísticas, y empezará desde cero. No se puede deshacer.</p><p style="color:var(--suave)">La cuenta, su contraseña y sus permisos no cambian.</p>`,
     alGuardar: async () => { await api().reiniciarProgreso(u.id); aviso(`Progreso de ${u.nombre} reiniciado`); } });
@@ -66,6 +66,39 @@
       } };
   };
 
+  const aciertos = (x) => (x.intentos ? x.promedio + "%" : "–");
+
+  v["admin/progreso"] = async () => {
+    const us = await api().progresos();
+    return { titulo: "Progreso", html: titulo("Progreso", "Elige una cuenta para ver todo lo que ha hecho.")
+      + (us.length ? tabla(["Cuenta", "Unidades practicadas", "Cuestionarios", "Aciertos", "Última actividad"], us.map((u) => [
+        `<span><a class="enlace" href="#/admin/progreso/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`,
+        `<span class="con-medidor">${u.practicadas} de ${u.unidades}${medidor(u.practicadas, u.unidades)}</span>`,
+        `<span>${u.intentos}${u.aMedias ? `<small>${plural(u.aMedias, "pregunta", "preguntas")} a medias</small>` : ""}</span>`, aciertos(u), hace(u.ultima)])) : vacio("Todavía no hay cuentas de estudiantes.")) };
+  };
+
+  const filaProgreso = (x) => `<li><div class="fila"><span><strong>${esc(x.nombre)}</strong><small>${x.intentos ? `${plural(x.intentos, "cuestionario", "cuestionarios")}. Último: ${x.ultimo.porcentaje}%, ${fecha(x.ultimo.fecha)}` : "Sin practicar"}${x.incluida ? "" : ". Ya no está incluida en su cuenta"}</small></span>${x.intentos ? `<span>Mejor: ${x.mejor}%</span><a class="enlace" href="#/admin/resultados/${esc(x.ultimo.id)}" aria-label="Revisar el último cuestionario de ${esc(x.nombre)}">Revisar</a>` : ""}</div></li>`;
+
+  v["admin/progreso/:id"] = async (p) => {
+    const d = await api().progreso(p.id);
+    const u = d.cuenta;
+    const medias = d.capitulos.flatMap((c) => c.unidades.filter((x) => x.aMedias.length).map((x) => ({ ...x, capitulo: c.nombre })));
+    return { titulo: `Progreso de ${u.nombre}`, html: migas([["Progreso", "#/admin/progreso"]])
+      + titulo(u.nombre, `Cuenta ${tipo(u.tipo)}. ${d.ultimoAcceso ? `Último acceso: ${hace(d.ultimoAcceso).toLowerCase()}` : "Nunca ha entrado"}.`, `<a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}">Editar cuenta</a>`)
+      + cifras([["Unidades practicadas", `${d.practicadas} de ${d.unidades}`], ["Cuestionarios", d.intentos], ["Preguntas", d.respondidas], ["Aciertos", aciertos(d)]])
+      + (d.evolucion.length > 1 ? `<section><h2>Últimos cuestionarios</h2>${columnas(d.evolucion.map((i) => ({ etiqueta: fechaCorta(i.fecha), valor: i.porcentaje, texto: i.porcentaje + "%", detalle: `${i.unidad}, ${fecha(i.fecha)}: ${i.aciertos} de ${i.total}` })), 100)}</section>` : "")
+      + (medias.length ? `<section><h2>Contestadas sin terminar</h2><p class="nota">Preguntas que ya respondió en cuestionarios que no ha terminado. Aún no cuentan en sus resultados.</p>${medias.map((x) => plegable(`medias/${u.id}/${x.id}`, x.nombre, `${esc(x.capitulo)}, ${plural(x.aMedias.length, "pregunta", "preguntas")}`, revision(x.aMedias, "Respondió"), "tema")).join("")}</section>` : "")
+      + `<section><h2>Por capítulo</h2>${d.capitulos.length ? d.capitulos.map((c) => plegable(`progreso/${u.id}/${c.id}`, c.nombre, `${c.practicadas} de ${c.unidades.length} practicadas${c.intentos ? `, ${c.promedio}% de aciertos` : ""}`, `<ul class="lista">${c.unidades.map(filaProgreso).join("")}</ul>`, "tema")).join("") : '<p class="nota">Esta cuenta no tiene contenido asignado.</p>'}</section>
+      <section><h2>Historial</h2>${d.historial.length ? tabla(["Unidad", "Fecha", "Aciertos", "Resultado", "Revisión"], d.historial.map((i) => [`<span>${esc(i.unidad)}<small>${esc(i.capitulo)}</small></span>`, fecha(i.fecha), `${i.aciertos} de ${i.total}`, `${i.porcentaje}%`,
+        `<a class="enlace" href="#/admin/resultados/${esc(i.id)}" aria-label="Revisar ${esc(i.unidad)}, ${fecha(i.fecha)}">Revisar</a>`])) : '<p class="nota">Todavía no ha terminado ningún cuestionario.</p>'}</section>` };
+  };
+
+  v["admin/resultados/:intento"] = async (p) => {
+    const r = await api().resultadoDe(p.intento);
+    return { titulo: `Resultado de ${r.cuenta.nombre}`, html: migas([["Progreso", "#/admin/progreso"], [r.cuenta.nombre, `#/admin/progreso/${r.cuenta.id}`]]) + titulo(r.unidad, `${r.capitulo}, ${fecha(r.fecha)}`)
+      + `<p class="puntaje">${r.porcentaje}%</p><p style="margin-top:12px">${r.aciertos} de ${plural(r.total, "respuesta correcta", "respuestas correctas")}</p><section><h2>Sus respuestas</h2>${revision(r.detalle, "Respondió")}</section>` };
+  };
+
   const AYUDA_TIPO = "Demo abre solo las unidades marcadas como Demo. Completa abre lo que marques en sus permisos.";
 
   v["admin/usuarios/nuevo"] = async () => ({ titulo: "Crear cuenta", html: migas([["Usuarios", "#/admin/usuarios"]]) + titulo("Crear cuenta")
@@ -94,7 +127,7 @@
   v["admin/usuarios/:id"] = async (p) => {
     const u = await api().usuario(p.id);
     const permanente = !!u.tipo && !u.vence;
-    return { titulo: "Editar cuenta", html: migas([["Usuarios", "#/admin/usuarios"]]) + titulo(u.nombre, `${u.correo}, creada el ${fecha(u.creada)}`, `<div class="acciones"><button class="boton sutil" data-contrasena>Cambiar contraseña</button><a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}/permisos">Permisos</a></div>`)
+    return { titulo: "Editar cuenta", html: migas([["Usuarios", "#/admin/usuarios"]]) + titulo(u.nombre, `${u.correo}, creada el ${fecha(u.creada)}`, `<div class="acciones"><a class="boton sutil" href="#/admin/progreso/${esc(u.id)}">Ver progreso</a><button class="boton sutil" data-contrasena>Cambiar contraseña</button><a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}/permisos">Permisos</a></div>`)
       + `<form class="formulario" novalidate>${campo("Nombre", `<input name="nombre" autocomplete="off" value="${esc(u.nombre)}">`)}
         ${campo("Tipo de cuenta", `<select name="tipo"><option value="demo" ${u.tipo !== "completa" ? "selected" : ""}>Demo</option><option value="completa" ${u.tipo === "completa" ? "selected" : ""}>Completa</option></select>`, AYUDA_TIPO)}
         ${campo("Vencimiento", `<input name="vence" type="date" value="${aInput(u.vence)}" ${permanente ? "disabled" : ""}>`)}
