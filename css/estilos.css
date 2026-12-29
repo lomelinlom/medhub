@@ -38,7 +38,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pasos li::before { content: counter(paso) "."; color: var(--vino-claro); font-weight: 600; }
 .cuenta { margin-top: auto; padding: 16px 12px 0; border-top: 1px solid var(--linea); font-size: .85rem; color: var(--suave); display: grid; gap: 10px; }
 .cuenta strong { color: var(--texto); overflow-wrap: anywhere; }
-.cuenta .enlace { justify-self: start; }
+.cuenta .enlace { justify-self: start; } .cuenta .enlace + .enlace { margin-top: -10px; }
 .con-marco > main { grid-column: 2; width: 100%; max-width: 1040px; padding: 44px 48px 80px; }
 .barra-movil, .velo { display: none; }
 
