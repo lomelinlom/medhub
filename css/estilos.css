@@ -98,6 +98,8 @@ a.tarjeta:hover { border-color: var(--vino-vivo); } a.tarjeta:hover strong { col
 .plegable > summary > span { flex: 1; min-width: 0; } .plegable > summary:hover > span { color: var(--vino-claro); }
 .plegable > summary > .icono { color: var(--suave); transition: transform .15s; } .plegable[open] > summary > .icono { transform: rotate(90deg); }
 .plegable > summary > small { font-weight: 400; text-align: right; }
+.resumen-pdf { flex: none; min-height: 34px; padding: 4px 12px; border: 1px solid var(--vino-vivo); border-radius: var(--radio); background: none; color: var(--vino-claro); font-size: .85rem; font-weight: 600; cursor: pointer; }
+.resumen-pdf:hover { background: var(--vino); color: #fff; } .resumen-pdf:disabled { opacity: .5; cursor: default; } .resumen-pdf + small { min-width: 90px; text-align: right; }
 .plegable > div { padding: 0 0 18px 32px; }
 .tema > summary { font-size: 1rem; padding: 13px 4px; } .tema > div { padding-bottom: 12px; } .tema:last-child { border-bottom: 0; }
 .tema .lista > li:last-child { border-bottom: 0; } .tema .fila { padding-block: 12px; } .tema .fila strong { font-weight: 500; }
@@ -194,6 +196,7 @@ dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14
   .tarjetas { grid-template-columns: minmax(0, 1fr); gap: 10px; } .tarjeta { min-height: 0; } .tarjeta.bloqueada { padding-block: 14px; } .tarjeta.bloqueada .icono { position: absolute; right: 18px; top: 50%; margin: -10px 0 0; }
   .filtros { grid-template-columns: 1fr 1fr; } .filtros > :first-child { grid-column: 1 / -1; }
   .plegable > div { padding-left: 14px; }
+  .tema > summary:has(.resumen-pdf) { flex-wrap: wrap; gap: 6px 12px; } .tema > summary:has(.resumen-pdf) > span { flex: 1 1 calc(100% - 32px); } .tema > summary > .resumen-pdf { margin-left: 32px; min-height: 40px; } .tema > summary:has(.resumen-pdf) > small { flex: 1; }
   .cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; } .tabla thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .tabla tr { border-top: 1px solid var(--linea); padding: 12px 0; }
