@@ -102,6 +102,15 @@
       if (!laminas.has(archivo)) laminas.set(archivo, URL.createObjectURL(await db.archivo(`laminas/${e(archivo)}`)));
       return laminas.get(archivo);
     },
+    // Resúmenes que esta cuenta puede abrir: "capítulo/tema" -> archivo. Prefiere la versión con figuras.
+    async resumenes() {
+      const filas = await db.leer("resumenes?select=archivo,capitulo_id,tema&order=con_figuras.asc");
+      return Object.fromEntries(filas.map((r) => [`${r.capitulo_id}/${r.tema}`, r.archivo]));
+    },
+    async resumen(archivo) {
+      if (!laminas.has(archivo)) laminas.set(archivo, URL.createObjectURL(await db.archivo(`resumenes/${e(archivo)}`)));
+      return laminas.get(archivo);
+    },
     // La calificación ocurre en el servidor. respuestas = { idPregunta: posición elegida }
     entregar: (unidadId, respuestas, clinica) => db.funcion("entregar_cuestionario", { p_unidad: unidadId, p_clinica: !!clinica,
       p_respuestas: Object.fromEntries(Object.entries(respuestas).map(([p, i]) => [p, opcionesPorPregunta.get(p)?.[i]])) }),

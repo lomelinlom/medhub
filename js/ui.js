@@ -103,19 +103,34 @@
     const k = e.target.dataset?.plegable;
     if (k) abiertos[e.target.open ? "add" : "delete"](k);
   }, true);
-  const plegable = (k, t, nota, cuerpo, clase = "") => `<details class="plegable ${clase}" data-plegable="${esc(k)}" ${abiertos.has(k) ? "open" : ""}>
-    <summary>${icono("flecha")}<span>${esc(t)}</span><small>${nota}</small></summary><div>${cuerpo}</div></details>`;
+  const plegable = (k, t, nota, cuerpo, clase = "", extra = "") => `<details class="plegable ${clase}" data-plegable="${esc(k)}" ${abiertos.has(k) ? "open" : ""}>
+    <summary>${icono("flecha")}<span>${esc(t)}</span>${extra}<small>${nota}</small></summary><div>${cuerpo}</div></details>`;
   // Unidades de un capítulo reunidas por tema; las que no tienen tema van sueltas.
-  function porTema(c, fila, nota) {
+  // `resumenes` relaciona "capítulo/tema" con su PDF.
+  function porTema(c, fila, nota, resumenes = {}) {
+    const boton = (t) => { const a = resumenes[`${c.id}/${t}`]; return a ? `<button type="button" class="resumen-pdf" data-resumen="${esc(a)}" aria-label="Abrir el resumen en PDF de ${esc(t)}">Resumen PDF</button>` : ""; };
     const temas = new Map();
     c.unidades.forEach((u) => temas.set(u.tema || "", [...(temas.get(u.tema || "") || []), u]));
-    return [...temas].map(([t, us]) => { const lista = `<ul class="lista">${us.map(fila).join("")}</ul>`; return t ? plegable(`${c.id}/${t}`, t, nota(us), lista, "tema") : lista; }).join("");
+    return [...temas].map(([t, us]) => { const lista = `<ul class="lista">${us.map(fila).join("")}</ul>`; return t ? plegable(`${c.id}/${t}`, t, nota(us), lista, "tema", boton(t)) : lista; }).join("");
   }
   const botonesPlegar = '<div class="acciones plegar"><button class="enlace" type="button" data-abrir>Abrir todo</button><button class="enlace" type="button" data-cerrar>Cerrar todo</button></div>';
   function conectarPlegar(raiz) {
     const todos = (abrir) => raiz.querySelectorAll("details").forEach((d) => { d.open = abrir; });
     raiz.querySelector("[data-abrir]").onclick = () => todos(true);
     raiz.querySelector("[data-cerrar]").onclick = () => todos(false);
+  }
+  // Abre el PDF en otra pestaña. La pestaña se abre al tocar, para que el navegador no la bloquee.
+  function conectarResumenes(raiz) {
+    raiz.querySelectorAll("[data-resumen]").forEach((b) => { b.onclick = async (e) => {
+      e.preventDefault(); // No abre ni cierra el tema
+      const w = window.open("", "_blank");
+      if (!w) { aviso("Tu navegador bloqueó la pestaña. Permite las ventanas de MedHub."); return; }
+      try { w.document.title = "Resumen"; w.document.body.textContent = "Abriendo el resumen…"; } catch { /* solo es un aviso */ }
+      b.disabled = true;
+      try { w.location.replace(await App.servicios.resumen(b.dataset.resumen)); }
+      catch (x) { w.close(); aviso(x.message); }
+      b.disabled = false;
+    }; });
   }
   const puntos = (detalle) => (detalle ? `<ul class="puntos">${detalle.split("\n").map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
 
@@ -143,5 +158,5 @@
     };
   }
 
-  App.ui = { cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
+  App.ui = { cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
 })();
