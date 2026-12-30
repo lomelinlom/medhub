@@ -112,6 +112,7 @@ a.tarjeta:hover { border-color: var(--vino-vivo); } a.tarjeta:hover strong { col
 .resumen-pdf { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 4px 10px; border: 0; border-radius: var(--radio); background: none; color: var(--vino-claro); font-size: .95rem; font-weight: 500; cursor: pointer; }
 .resumen-pdf .icono { width: 18px; height: 18px; } .resumen-pdf:hover { background: #8b294240; } .resumen-pdf:disabled { opacity: .5; cursor: default; }
 .plegable > div { padding: 0 0 18px 32px; }
+.capitulo > summary > .resumen-pdf { border: 1px solid var(--vino-vivo); }
 /* En los temas, la cantidad va debajo del nombre y el resumen queda solo a la derecha */
 .tema > summary { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 0 12px; font-size: 1rem; padding: 11px 4px; } .tema > summary > .icono { grid-row: 1 / 3; } .tema > summary > small { grid-column: 2; text-align: left; } .tema > summary > .resumen-pdf { grid-area: 1 / 3 / 3 / 4; margin-right: -10px; }
 .con-medidor { display: block; max-width: 150px; }
@@ -181,6 +182,11 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } legend { font-size:
 .lamina button { display: grid; place-items: center; width: 100%; min-height: 200px; padding: 10px; background: #fff; color: #4a4345; border: 1px solid var(--linea); border-radius: var(--radio); cursor: zoom-in; } .lamina button:disabled { cursor: default; }
 .lamina img { max-width: 100%; max-height: 72vh; } .lamina img[hidden] { display: none; }
 dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14px; } .lamina-grande > div { overflow: auto; margin-top: 12px; background: #fff; border-radius: var(--radio); } .lamina-grande img { display: block; margin: auto; min-width: min(100%, 900px); max-width: none; }
+/* Lo que acompaña a la pregunta: lista, tabla o imagen */
+.apoyo { display: grid; gap: 8px; margin: 0 0 20px; } .apoyo p { max-width: 70ch; } .revision .apoyo { margin: 0 0 6px; }
+.tabla-pregunta { overflow-x: auto; } .tabla-pregunta table { border-collapse: collapse; min-width: min(100%, 420px); }
+.tabla-pregunta th, .tabla-pregunta td { padding: 8px 14px; border: 1px solid var(--linea); text-align: left; vertical-align: top; } .tabla-pregunta th { background: var(--panel); font-weight: 600; }
+.imagen-pregunta { margin: 0; justify-self: start; max-width: 100%; padding: 10px; background: #fff; color: #4a4345; border-radius: var(--radio); } .imagen-pregunta img { display: block; max-width: 100%; max-height: 52vh; }
 .respuesta:disabled { cursor: default; color: var(--texto); }
 
 /* Gráficas: una sola serie, valores siempre en texto */
@@ -211,6 +217,7 @@ dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14
   .tarjetas { grid-template-columns: minmax(0, 1fr); gap: 10px; } .tarjeta { min-height: 0; } .tarjeta.bloqueada { padding-block: 14px; } .tarjeta.bloqueada .icono { position: absolute; right: 18px; top: 50%; margin: -10px 0 0; }
   .filtros { grid-template-columns: 1fr 1fr; } .filtros > :first-child { grid-column: 1 / -1; }
   .plegable > div { padding-left: 14px; }
+  .capitulo > summary { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 10px; } .capitulo > summary > .icono { grid-row: 1 / 3; } .capitulo > summary > small { grid-column: 2; text-align: left; } .capitulo > summary > .resumen-pdf { grid-area: 1 / 3 / 3 / 4; align-self: center; }
   .con-medidor { min-width: 120px; }
   .cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; } .tabla thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
