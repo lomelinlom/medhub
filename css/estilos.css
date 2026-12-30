@@ -125,6 +125,9 @@ a.tarjeta:hover { border-color: var(--vino-vivo); } a.tarjeta:hover strong { col
 .tabla th { text-align: left; font-weight: 500; font-size: .85rem; color: var(--suave); padding: 0 14px 10px 0; }
 .tabla td { border-top: 1px solid var(--linea); padding: 13px 14px 13px 0; font-variant-numeric: tabular-nums; }
 .tabla td small { display: block; } .materias-cuenta { display: grid; justify-items: start; }
+.visita { display: flex !important; align-items: center; gap: 7px; color: var(--suave); } .visita.en-linea { color: var(--bien); }
+.visita::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--suave); } .visita.en-linea::before { background: var(--bien); border-color: var(--bien); }
+p.visita { margin-bottom: 16px; }
 .de-cuenta { gap: 0 18px; margin-top: 4px; }
 
 /* Formularios */
