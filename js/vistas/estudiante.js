@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, puntos, cantidad, marcaClinica, explicacion, medidor, revision, conClinica, interruptorClinica, conectarClinica } = App.ui;
+  const { esc, icono, fecha, fechaCorta, vigencia, aviso, plural, titulo, migas, cifras, vacio, tipo, tabla, barras, columnas, dialogo, plegable, porTema, pdfCompleto, conectarImagenes, conectarResumenes, botonesPlegar, conectarPlegar, puntos, cantidad, marcaClinica, explicacion, medidor, revision, conClinica, interruptorClinica, conectarClinica } = App.ui;
   const api = () => App.servicios; // Se lee al usarse, para poder sustituir el servicio
   const v = App.vistas;
   const unidadesDe = (m) => m.capitulos.flatMap((c) => c.unidades);
@@ -23,7 +23,15 @@
     return [1, -1].map((s) => `<path d="M${200 + s * 7} ${y}C${200 + s * w} ${y - 20} ${200 + s * (w + 34)} ${y + 16} ${200 + s * (w - 4)} ${y + 30}"/>`).join(""); }).join("");
   const celulas = Array.from({ length: 11 }, (_, k) => { const x = k * 38 - 9;
     return `<path d="M${x} 48v74h38V48"/><ellipse cx="${x + 19}" cy="${k % 2 ? 96 : 90}" rx="8" ry="14" class="relleno"/>${[5, 12, 19, 26, 33].map((d) => `<path d="M${x + d} 48V36"/>`).join("")}`; }).join("");
+  // Del óvulo fecundado al blastocisto
+  const bola = (x, y, r, c = "") => `<circle cx="${x}" cy="${y}" r="${r}" ${c}/>`;
+  const etapas = [40, 118, 198, 278, 356].map((x) => bola(x, 85, 34, 'class="tenue"')).join("") + bola(40, 85, 26) + bola(40, 85, 8, 'class="relleno"')
+    + [[106, 85], [130, 85]].map(([x, y]) => bola(x, y, 13) + bola(x, y, 4, 'class="relleno"')).join("")
+    + [[186, 73], [210, 73], [186, 97], [210, 97]].map(([x, y]) => bola(x, y, 12) + bola(x, y, 3.5, 'class="relleno"')).join("")
+    + [[278, 85], [278, 66], [295, 75], [295, 95], [278, 104], [261, 95], [261, 75]].map(([x, y]) => bola(x, y, 9.5)).join("")
+    + bola(356, 85, 25) + [[344, 70], [357, 68], [350, 80], [363, 78]].map(([x, y]) => bola(x, y, 6.5, 'class="relleno"')).join("");
   const DIBUJOS = {
+    embriologia: etapas,
     anatomia: `<path d="M200 14v128" stroke-width="9" class="tenue"/>${costillas}<path d="M194 24h12l-2 74-4 10-4-10z" class="relleno"/><path d="M190 22C160 8 128 14 106 26M210 22c30-14 62-8 84 4"/>`,
     histologia: `${celulas}<path d="M0 48h400"/><path d="M0 125h400" stroke-width="5" class="tenue"/><path d="M0 142c50-14 90 12 140 0s90-10 140 2 80 4 120-4M0 158c60 8 110-10 170-2s150 8 230-4"/><ellipse cx="92" cy="150" rx="13" ry="4" class="relleno"/><ellipse cx="262" cy="151" rx="13" ry="4" class="relleno"/>`,
   };
@@ -97,7 +105,7 @@
   v["estudiante/materias/:materia"] = async (p) => {
     const [m, rs] = await Promise.all([materiaPublicada(p.materia), api().resumenes()]);
     return { titulo: `Temario de ${m.nombre}`, html: migas([["Materias", "#/estudiante"], [m.nombre, `#/estudiante/materia/${m.id}`]]) + titulo("Temario", m.nombre)
-      + (m.capitulos.length ? interruptorClinica() + botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, notaAcceso(c.unidades), temas(c, rs))).join("") : vacio("Esta materia aún no tiene capítulos.")),
+      + (m.capitulos.length ? interruptorClinica() + botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, notaAcceso(c.unidades), temas(c, rs), "capitulo", pdfCompleto(c, rs))).join("") : vacio("Esta materia aún no tiene capítulos.")),
       montar(raiz) { if (m.capitulos.length) { conectarPlegar(raiz); conectarClinica(raiz); conectarResumenes(raiz); } } };
   };
 
@@ -105,7 +113,7 @@
     const [m, rs] = await Promise.all([materiaPublicada(p.materia), api().resumenes()]);
     const c = m.capitulos.find((x) => x.id === p.capitulo);
     if (!c) throw new Error("No se encontró el capítulo.");
-    return { titulo: c.nombre, html: migas([["Materias", "#/estudiante"], [m.nombre, `#/estudiante/materia/${m.id}`]]) + titulo(c.nombre, avance(c.unidades))
+    return { titulo: c.nombre, html: migas([["Materias", "#/estudiante"], [m.nombre, `#/estudiante/materia/${m.id}`]]) + titulo(c.nombre, avance(c.unidades), pdfCompleto(c, rs))
       + temas(c, rs), montar: conectarResumenes };
   };
 
@@ -188,12 +196,13 @@
           const clase = (i) => (s ? (i === s.correcta ? "acierto" : i === s.elegida ? "fallo" : "") : "");
           const nota = (i) => (!s ? "" : i === s.correcta ? "<small>Correcta</small>" : i === s.elegida ? "<small>Tu respuesta</small>" : "");
           zona.innerHTML = `<p class="avance"><span>Pregunta ${n + 1} de ${total} ${marcaClinica(x.clinica)}</span>${fuente ? `<small>Fuente: ${esc(fuente)}</small>` : ""}</p><div class="progreso"><i style="width:${((n + 1) / total) * 100}%"></i></div>
-            <div class="pregunta ${s?.lamina ? "con-lamina" : ""}"><div><fieldset><legend tabindex="-1">${esc(x.enunciado)}</legend>${x.opciones.map((o, i) => `<button type="button" class="respuesta ${clase(i)}" data-opcion="${i}" ${s ? "disabled" : ""}><span>${esc(o)}</span>${nota(i)}</button>`).join("")}</fieldset>
+            <div class="pregunta ${s?.lamina ? "con-lamina" : ""}"><div><fieldset><legend tabindex="-1">${esc(App.ui.titular(x.enunciado))}</legend>${App.ui.apoyo(x.enunciado)}${x.opciones.map((o, i) => `<button type="button" class="respuesta ${clase(i)}" data-opcion="${i}" ${s ? "disabled" : ""}><span>${esc(o)}</span>${nota(i)}</button>`).join("")}</fieldset>
             <div class="explicar">${s ? `<h2 tabindex="-1" class="marca-resultado ${s.elegida === s.correcta ? "correcta" : "incorrecta"}">${icono(s.elegida === s.correcta ? "si" : "cerrar")}${s.elegida === s.correcta ? "Correcta" : "Incorrecta"}</h2>${explicacion(s.explicacion)}` : ""}</div></div>${s?.lamina ? lamina(s.lamina) : ""}</div>
             <div class="acciones"><button class="boton sutil" data-antes ${n ? "" : "disabled"}>Anterior</button><button class="boton" data-despues>${n === total - 1 ? "Terminar" : "Siguiente"}</button></div>
             <nav class="numeros" aria-label="Preguntas">${numeros()}</nav>`;
           raiz.querySelector(".cuestionario").classList.toggle("ancho", !!s?.lamina);
           if (s?.lamina) conectarLamina(zona, s.lamina);
+          App.ui.conectarImagenes(zona);
           // Al elegir, el servidor deja fija la respuesta y devuelve la solución
           const opciones = zona.querySelectorAll("[data-opcion]");
           opciones.forEach((b) => { b.onclick = async () => {
@@ -221,7 +230,7 @@
     return { titulo: "Resultado", html: migas([["Historial", "#/estudiante/historial"]]) + titulo(r.unidad, `${r.capitulo}, ${fecha(r.fecha)}`)
       + `<p class="puntaje">${r.porcentaje}%</p><p style="margin:12px 0 24px">${r.aciertos} de ${plural(r.total, "respuesta correcta", "respuestas correctas")}</p>
       <div class="acciones">${r.acceso ? `<a class="boton" href="#/estudiante/cuestionario/${esc(r.unidadId)}">Repetir</a>` : ""}<a class="boton sutil" href="#/estudiante">Ver materias</a></div>
-      <section><h2>Revisión</h2>${r.detalle.length ? "" : vacio("La revisión solo está disponible mientras tu cuenta esté vigente.")}${revision(r.detalle)}</section>` };
+      <section><h2>Revisión</h2>${r.detalle.length ? "" : vacio("La revisión solo está disponible mientras tu cuenta esté vigente.")}${revision(r.detalle)}</section>`, montar: conectarImagenes };
   };
 
   v["estudiante/historial"] = async () => {

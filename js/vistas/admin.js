@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion, medidor, revision, hace } = App.ui;
+  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, pdfCompleto, conectarImagenes, conectarResumenes, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion, medidor, revision, hace } = App.ui;
   const api = () => App.servicios;
   const v = App.vistas;
   const persona = (u) => `<span><a class="enlace" href="#/admin/usuarios/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`;
@@ -90,13 +90,13 @@
       + (medias.length ? `<section><h2>Contestadas sin terminar</h2><p class="nota">Preguntas que ya respondió en cuestionarios que no ha terminado. Aún no cuentan en sus resultados.</p>${medias.map((x) => plegable(`medias/${u.id}/${x.id}`, x.nombre, `${esc(x.capitulo)}, ${plural(x.aMedias.length, "pregunta", "preguntas")}`, revision(x.aMedias, "Respondió"), "tema")).join("")}</section>` : "")
       + `<section><h2>Por capítulo</h2>${d.capitulos.length ? d.capitulos.map((c) => plegable(`progreso/${u.id}/${c.id}`, c.nombre, `${c.practicadas} de ${c.unidades.length} practicadas${c.intentos ? `, ${c.promedio}% de aciertos` : ""}`, `<ul class="lista">${c.unidades.map(filaProgreso).join("")}</ul>`, "tema")).join("") : '<p class="nota">Esta cuenta no tiene contenido asignado.</p>'}</section>
       <section><h2>Historial</h2>${d.historial.length ? tabla(["Unidad", "Fecha", "Aciertos", "Resultado", "Revisión"], d.historial.map((i) => [`<span>${esc(i.unidad)}<small>${esc(i.capitulo)}</small></span>`, fecha(i.fecha), `${i.aciertos} de ${i.total}`, `${i.porcentaje}%`,
-        `<a class="enlace" href="#/admin/resultados/${esc(i.id)}" aria-label="Revisar ${esc(i.unidad)}, ${fecha(i.fecha)}">Revisar</a>`])) : '<p class="nota">Todavía no ha terminado ningún cuestionario.</p>'}</section>` };
+        `<a class="enlace" href="#/admin/resultados/${esc(i.id)}" aria-label="Revisar ${esc(i.unidad)}, ${fecha(i.fecha)}">Revisar</a>`])) : '<p class="nota">Todavía no ha terminado ningún cuestionario.</p>'}</section>`, montar: conectarImagenes };
   };
 
   v["admin/resultados/:intento"] = async (p) => {
     const r = await api().resultadoDe(p.intento);
     return { titulo: `Resultado de ${r.cuenta.nombre}`, html: migas([["Progreso", "#/admin/progreso"], [r.cuenta.nombre, `#/admin/progreso/${r.cuenta.id}`]]) + titulo(r.unidad, `${r.capitulo}, ${fecha(r.fecha)}`)
-      + `<p class="puntaje">${r.porcentaje}%</p><p style="margin-top:12px">${r.aciertos} de ${plural(r.total, "respuesta correcta", "respuestas correctas")}</p><section><h2>Sus respuestas</h2>${revision(r.detalle, "Respondió")}</section>` };
+      + `<p class="puntaje">${r.porcentaje}%</p><p style="margin-top:12px">${r.aciertos} de ${plural(r.total, "respuesta correcta", "respuestas correctas")}</p><section><h2>Sus respuestas</h2>${revision(r.detalle, "Respondió")}</section>`, montar: conectarImagenes };
   };
 
   const AYUDA_TIPO = "Demo abre solo las unidades marcadas como Demo. Completa abre lo que marques en sus permisos.";
@@ -262,7 +262,7 @@
       + titulo(m.nombre, `${m.publicada ? "Publicada" : "Sin publicar"}. ${m.descripcion}`, '<div class="acciones"><button class="boton sutil" data-editar>Editar materia</button><button class="boton" data-capitulo>Nuevo capítulo</button></div>')
       + (m.capitulos.length ? botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, plural(c.unidades.length, "unidad", "unidades"),
         `<div class="acciones"><button class="enlace" data-ec="${esc(c.id)}" aria-label="Renombrar ${esc(c.nombre)}">Renombrar capítulo</button><button class="enlace" data-nu="${esc(c.id)}" aria-label="Agregar unidad a ${esc(c.nombre)}">Agregar unidad</button></div>`
-        + (c.unidades.length ? porTema(c, filaContenido, (us) => plural(us.length, "unidad", "unidades"), rs) : vacio("Sin unidades todavía.")))).join("") : vacio("Agrega el primer capítulo para empezar.")),
+        + (c.unidades.length ? porTema(c, filaContenido, (us) => plural(us.length, "unidad", "unidades"), rs) : vacio("Sin unidades todavía.")), "capitulo", pdfCompleto(c, rs))).join("") : vacio("Agrega el primer capítulo para empezar.")),
       montar(raiz) {
         const cada = (a, f) => raiz.querySelectorAll(`[data-${a}]`).forEach((b) => { b.onclick = () => f(b.dataset[a]); });
         const us = m.capitulos.flatMap((c) => c.unidades);
@@ -293,13 +293,14 @@
     const d = await api().preguntas(p.unidad);
     return { titulo: `Preguntas de ${d.unidad.nombre}`, html: migas([["Materias y preguntas", "#/admin/contenido"], [d.materia.nombre, `#/admin/contenido/${d.materia.id}`]])
       + titulo(d.unidad.nombre, `${d.capitulo.nombre}, ${cantidad({ preguntas: d.preguntas.length, clinicas: d.preguntas.filter((x) => x.clinica).length })}`, '<button class="boton" data-nueva>Nueva pregunta</button>')
-      + (d.preguntas.length ? `<ol class="revision">${d.preguntas.map((q, i) => `<li>${marcaClinica(q.clinica)}<h3>${i + 1}. ${esc(q.enunciado)}</h3><p>Respuesta correcta: <strong>${esc(q.opciones[q.correcta])}</strong></p><p class="explica">Otras opciones: ${esc(q.opciones.filter((_, k) => k !== q.correcta).join("; "))}</p>${q.explicacion ? `<details class="explicar"><summary class="boton sutil">Explicar</summary>${explicacion(q.explicacion)}</details>` : ""}
+      + (d.preguntas.length ? `<ol class="revision">${d.preguntas.map((q, i) => `<li>${marcaClinica(q.clinica)}<h3>${i + 1}. ${esc(App.ui.titular(q.enunciado))}</h3>${App.ui.apoyo(q.enunciado)}<p>Respuesta correcta: <strong>${esc(q.opciones[q.correcta])}</strong></p><p class="explica">Otras opciones: ${esc(q.opciones.filter((_, k) => k !== q.correcta).join("; "))}</p>${q.explicacion ? `<details class="explicar"><summary class="boton sutil">Explicar</summary>${explicacion(q.explicacion)}</details>` : ""}
         <div class="acciones"><button class="enlace" data-e="${esc(q.id)}" aria-label="Editar pregunta ${i + 1}">Editar</button><button class="enlace" data-x="${esc(q.id)}" aria-label="Eliminar pregunta ${i + 1}">Eliminar</button></div></li>`).join("")}</ol>` : vacio("Esta unidad todavía no tiene preguntas.")),
       montar(raiz) {
+        conectarImagenes(raiz);
         const q = (id) => d.preguntas.find((x) => x.id === id);
         raiz.querySelector("[data-nueva]").onclick = () => editarPregunta(d.unidad.id);
         raiz.querySelectorAll("[data-e]").forEach((b) => { b.onclick = () => editarPregunta(d.unidad.id, q(b.dataset.e)); });
-        raiz.querySelectorAll("[data-x]").forEach((b) => { b.onclick = () => dialogo({ titulo: "¿Eliminar esta pregunta?", aceptar: "Eliminar", cuerpo: `<p>${esc(q(b.dataset.x).enunciado)}</p>`,
+        raiz.querySelectorAll("[data-x]").forEach((b) => { b.onclick = () => dialogo({ titulo: "¿Eliminar esta pregunta?", aceptar: "Eliminar", cuerpo: `<p>${esc(App.ui.titular(q(b.dataset.x).enunciado))}</p>`,
           alGuardar: async () => { await api().eliminarPregunta(b.dataset.x); await App.repintar(); aviso("Pregunta eliminada"); } }); });
       } };
   };
