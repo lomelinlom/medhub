@@ -6,9 +6,17 @@
   let renovando = null;
   try { sesion = JSON.parse(localStorage.getItem(GUARDADO)); } catch { /* sesión ilegible: se pide entrar */ }
 
+  // Copia en este dispositivo de las imágenes y los PDF ya abiertos, para no descargarlos otra vez.
+  // Se borra al cerrar la sesión. Si el navegador no lo permite, todo se descarga como siempre.
+  const COPIAS = GUARDADO + "-archivos";
+  const copias = async () => { try { return await caches.open(COPIAS); } catch { return null; } };
+  const borrarCopias = async () => { try { await caches.delete(COPIAS); } catch { /* este navegador no guarda copias */ } };
+
   function guardar(s) {
     sesion = s;
-    if (s) localStorage.setItem(GUARDADO, JSON.stringify(s)); else localStorage.removeItem(GUARDADO);
+    if (s) { localStorage.setItem(GUARDADO, JSON.stringify(s)); return null; }
+    localStorage.removeItem(GUARDADO);
+    return borrarCopias();
   }
 
   async function pedir(ruta, opciones) {
@@ -64,13 +72,25 @@
     return d;
   }
 
-  // Archivo de un almacén privado: se pide con la sesión, no tiene enlace público
+  // Archivo de un almacén privado: se pide con la sesión, no tiene enlace público.
+  // Aunque haya copia, el servidor comprueba el permiso cada vez; si el archivo no cambió responde 304, sin volver a enviarlo.
   async function archivo(ruta, repetido = false) {
     const token = await acceso(repetido);
-    const r = await pedir(`/storage/v1/object/authenticated/${ruta}`, { headers: { apikey: clave, Authorization: `Bearer ${token}` } });
+    const direccion = `/storage/v1/object/authenticated/${ruta}`;
+    const caja = await copias();
+    const copia = await caja?.match(url + direccion).catch(() => null);
+    const fechaCopia = copia?.headers.get("Last-Modified");
+    const r = await pedir(direccion, { cache: "no-store", headers: { apikey: clave, Authorization: `Bearer ${token}`, ...(fechaCopia && { "If-Modified-Since": fechaCopia }) } });
+    if (r.status === 304 && copia) return copia.blob();
     if (r.status === 401 && !repetido) return archivo(ruta, true);
-    if (!r.ok) throw new Error("No se pudo cargar la imagen.");
-    return r.blob();
+    if (!r.ok) {
+      if (r.status < 500) await caja?.delete(url + direccion).catch(() => {}); // Ya no existe o ya no tiene permiso
+      throw new Error("No se pudo cargar la imagen.");
+    }
+    const contenido = await r.blob();
+    const fecha = r.headers.get("Last-Modified");
+    if (caja && fecha && sesion) await caja.put(url + direccion, new Response(contenido, { headers: { "Content-Type": contenido.type, "Last-Modified": fecha } })).catch(() => {}); // Sin espacio: no se guarda
+    return contenido;
   }
 
   App.supabase = {
@@ -85,7 +105,7 @@
     },
     async salir() {
       const token = sesion?.acceso;
-      guardar(null);
+      await guardar(null);
       if (token) await pedir("/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: clave, Authorization: `Bearer ${token}` } }).catch(() => {});
     },
     leer: (ruta) => datos(ruta),
