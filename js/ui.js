@@ -113,8 +113,11 @@
     <summary>${icono("flecha")}<span>${esc(t)}</span><small>${nota}</small>${extra}</summary><div>${cuerpo}</div></details>`;
   // Unidades de un capítulo reunidas por tema; las que no tienen tema van sueltas.
   // `resumenes` relaciona "capítulo/tema" con su PDF.
+  const botonPdf = (a, de, texto) => (a ? `<button type="button" class="resumen-pdf" data-resumen="${esc(a)}" aria-label="Abrir el resumen en PDF de ${esc(de)}">${icono("documento")}${texto}</button>` : "");
+  // PDF con todos los temas del capítulo; va junto a su título. Lleva el mismo nombre de tema que en la base de datos.
+  const pdfCompleto = (c, resumenes = {}) => botonPdf(resumenes[`${c.id}/Capítulo completo`], `todo el capítulo ${c.nombre}`, "PDF completo");
   function porTema(c, fila, nota, resumenes = {}) {
-    const boton = (t) => { const a = resumenes[`${c.id}/${t}`]; return a ? `<button type="button" class="resumen-pdf" data-resumen="${esc(a)}" aria-label="Abrir el resumen en PDF de ${esc(t)}">${icono("documento")}Resumen</button>` : ""; };
+    const boton = (t) => botonPdf(resumenes[`${c.id}/${t}`], t, "Resumen");
     const temas = new Map();
     c.unidades.forEach((u) => temas.set(u.tema || "", [...(temas.get(u.tema || "") || []), u]));
     return [...temas].map(([t, us]) => { const lista = `<ul class="lista">${us.map(fila).join("")}</ul>`; return t ? plegable(`${c.id}/${t}`, t, nota(us), lista, "tema", boton(t)) : lista; }).join("");
@@ -149,11 +152,41 @@
     return `<p${l.startsWith("Etimología") ? ' class="etimologia"' : ""}>${m ? `<strong>${esc(m[1])}:</strong>${esc(m[2] || "")}` : esc(l)}</p>`;
   }).join("")}</div>`;
 
+  // Enunciado: el primer renglón es la pregunta. Debajo puede llevar una tabla (| a | b), una lista o una imagen (![archivo]).
+  const titular = (t) => String(t).split("\n")[0];
+  const apoyo = (t) => {
+    const filas = String(t).split("\n").slice(1).filter((l) => l.trim());
+    if (!filas.length) return "";
+    let h = "", tabla = [];
+    const cerrar = () => {
+      if (!tabla.length) return;
+      const [cabeza, ...cuerpo] = tabla.map((f) => f.slice(1).split("|").map((c) => esc(c.trim())));
+      h += `<div class="tabla-pregunta"><table><thead><tr>${cabeza.map((c) => `<th scope="col">${c}</th>`).join("")}</tr></thead><tbody>${cuerpo.map((f) => `<tr>${f.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+      tabla = [];
+    };
+    filas.forEach((l) => {
+      const imagen = l.match(/^!\[([a-z0-9-]+\.(?:jpg|png))\]$/);
+      if (l.startsWith("|")) { tabla.push(l); return; }
+      cerrar();
+      h += imagen ? `<figure class="imagen-pregunta" data-imagen="${imagen[1]}"><span>Cargando imagen…</span></figure>` : `<p>${esc(l)}</p>`;
+    });
+    cerrar();
+    return `<div class="apoyo">${h}</div>`;
+  };
+  const conectarImagenes = (raiz) => raiz.querySelectorAll("[data-imagen]").forEach(async (f) => {
+    try {
+      const img = document.createElement("img");
+      img.alt = "Imagen de la pregunta";
+      img.src = await App.servicios.lamina(f.dataset.imagen);
+      f.replaceChildren(img);
+    } catch { f.innerHTML = "<span>No se pudo mostrar la imagen. Tu cuenta quizá no tiene activadas las imágenes.</span>"; }
+  });
+
   // Preguntas contestadas: qué eligió y cuál era la correcta. `eligio` es el texto que acompaña a la respuesta.
   const revision = (detalle, eligio = "Tu respuesta") => `<ol class="revision">${detalle.map((d, i) => {
     const bien = d.elegida === d.correcta;
     return `<li><p class="marca-resultado ${bien ? "correcta" : "incorrecta"}">${icono(bien ? "si" : "cerrar")}${bien ? "Correcta" : d.elegida === null ? "Sin responder" : "Incorrecta"}</p>
-          ${marcaClinica(d.clinica)}<h3>${i + 1}. ${esc(d.enunciado)}</h3>${bien || d.elegida === null ? "" : `<p>${esc(eligio)}: ${esc(d.opciones[d.elegida])}</p>`}
+          ${marcaClinica(d.clinica)}<h3>${i + 1}. ${esc(titular(d.enunciado))}</h3>${apoyo(d.enunciado)}${bien || d.elegida === null ? "" : `<p>${esc(eligio)}: ${esc(d.opciones[d.elegida])}</p>`}
           <p>Respuesta correcta: <strong>${esc(d.opciones[d.correcta])}</strong></p>${d.explicacion ? `<details class="explicar"><summary class="boton sutil">Explicar</summary>${explicacion(d.explicacion)}</details>` : ""}</li>`;
   }).join("")}</ol>`;
 
@@ -172,5 +205,5 @@
     };
   }
 
-  App.ui = { hace, medidor, revision, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, conectarResumenes, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
+  App.ui = { titular, apoyo, conectarImagenes, hace, medidor, revision, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, pdfCompleto, conectarResumenes, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
 })();
