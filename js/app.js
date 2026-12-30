@@ -55,6 +55,7 @@
     alGuardar: async (f) => { await App.servicios.cambiarMiContrasena(f.actual.value, f.nueva.value, f.repetida.value); aviso("Contraseña cambiada"); } });
 
   let turno = 0;
+  let avisada = null; // Cuenta que ya avisó que entró
   async function pintar(mensaje) {
     const mio = ++turno;
     const ruta = decodeURIComponent(location.hash.replace(/^#\/?/, "")).replace(/\/$/, "");
@@ -84,6 +85,7 @@
     conectarMarco();
     App.rutaPintada = ruta;
     document.dispatchEvent(new CustomEvent("pintado"));
+    if (avisada !== (sesion?.id ?? null)) { avisada = sesion?.id ?? null; vigilar(); }
   }
 
   function conectarMarco() {
@@ -105,7 +107,7 @@
   // Si la sesión se cerró en el servidor, vuelve a la entrada aunque la persona no toque nada.
   async function vigilar() {
     if (document.hidden || !raiz.classList.contains("con-marco")) return;
-    try { await App.servicios.comprobarSesion(); } catch (e) { if (e.sinSesion) await pintar(e.message); }
+    try { await App.servicios.comprobarSesion(); } catch (e) { if (e.sinSesion) await pintar(e.message); } // También avisa que sigue en línea
   }
   setInterval(vigilar, 60000);
   document.addEventListener("visibilitychange", vigilar);

@@ -42,6 +42,13 @@
     return n === 0 ? "Vence hoy" : `${n === 1 ? "Queda 1 día" : `Quedan ${n} días`}`;
   };
   const hace = (f) => { if (!f) return "Nunca"; const n = -dias(f); return n <= 0 ? "Hoy" : n === 1 ? "Ayer" : n < 7 ? `Hace ${n} días` : fecha(f); };
+  // Última visita con detalle de minutos y horas: "En línea", "Hace 20 min", "Hace 3 h", "Ayer"
+  const visto = (x) => {
+    if (x?.enLinea) return "En línea";
+    if (!x?.ultima) return "Nunca ha entrado";
+    const min = Math.max(1, Math.floor((Date.now() - new Date(x.ultima)) / 60000));
+    return min < 60 ? `Hace ${min} min` : hace(x.ultima) === "Hoy" ? `Hace ${Math.floor(min / 60)} h` : hace(x.ultima);
+  };
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
   const titulo = (t, detalle = "", accion = "") => `<header class="titulo"><div><h1 tabindex="-1">${esc(t)}</h1>${detalle ? `<p>${esc(detalle)}</p>` : ""}</div>${accion}</header>`;
@@ -205,5 +212,5 @@
     };
   }
 
-  App.ui = { titular, apoyo, conectarImagenes, hace, medidor, revision, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, pdfCompleto, conectarResumenes, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
+  App.ui = { titular, apoyo, conectarImagenes, hace, visto, medidor, revision, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, pdfCompleto, conectarResumenes, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
 })();

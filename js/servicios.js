@@ -87,7 +87,8 @@
       perfil = null;
     },
     // Falla con `sinSesion` si la sesión se cerró en el servidor, por ejemplo al cambiar la contraseña.
-    comprobarSesion: () => (db.usuario() ? db.leer("roles?select=*&limit=1") : null),
+    // En un estudiante sirve además como aviso de que tiene la página abierta.
+    comprobarSesion: () => (!db.usuario() ? null : perfil?.id === db.usuario() && perfil.rol === "estudiante" ? db.funcion("estoy_aqui") : db.leer("roles?select=*&limit=1")),
     // Cada persona cambia la suya; el administrador cambia la de un estudiante con cambiarContrasena.
     async cambiarMiContrasena(actual, nueva, repetida) {
       if (!actual) fallo("Escribe tu contraseña actual.");
@@ -149,6 +150,8 @@
 
     // ---- Administrador ----
     async usuarios() { return (await db.leerTodo(`perfiles?rol=eq.estudiante&${PERSONA}&order=creado_en.asc,id.asc`)).map(persona); },
+    // Quién está en línea y cuándo entró cada estudiante por última vez: id -> { enLinea, ultima }
+    async visitas() { return new Map((await db.funcion("admin_actividad")).map((a) => [a.usuario_id, { enLinea: !!a.en_linea, ultima: a.ultimo_acceso }])); },
     usuario: leerPersona,
     // Una fila por cuenta: cuánto ha practicado y cuándo estuvo activa. Primero la más reciente.
     async progresos() {
