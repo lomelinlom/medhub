@@ -73,7 +73,18 @@ a.fila:hover strong { color: var(--vino-claro); }
 .fila .icono { color: var(--suave); }
 .bloqueada { color: var(--suave); }
 
-/* Inicio del estudiante */
+/* Elegir materia */
+.materias { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; } .materias > li { display: grid; }
+.materia { position: relative; display: flex; flex-direction: column; border: 1px solid transparent; border-radius: 12px; overflow: hidden; background: var(--panel); text-decoration: none; transition: border-color .15s; }
+.dibujo { display: grid; place-items: center; height: 170px; background: #3b1a24; color: var(--vino-claro); overflow: hidden; } .dibujo svg { width: 100%; height: 100%; } .dibujo .icono { width: 56px; height: 56px; }
+.dibujo .relleno { fill: currentColor; fill-opacity: .3; } .dibujo .tenue { stroke-opacity: .35; }
+.materia .texto { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 20px 22px 22px; } .materia strong { font-size: 1.35rem; font-weight: 600; letter-spacing: -.01em; }
+.materia .pie { margin-top: auto; padding-top: 18px; }
+a.materia:hover { border-color: var(--vino-vivo); } a.materia:hover strong { color: var(--vino-claro); }
+.materia.proxima { background: none; border-color: var(--linea); } .proxima .dibujo { background: #1b1819; color: #7d6f72; } .proxima strong { color: #cfc6c5; }
+.sello { position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: var(--radio); background: var(--texto); color: #171516; font-size: .9rem; font-weight: 600; } .sello .icono { width: 16px; height: 16px; }
+
+/* Portada de una materia */
 .destacado { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); border-radius: 12px; overflow: hidden; background: var(--panel); }
 .destacado > div { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 34px 32px; background: #3b1a24; }
 .destacado > div > small { color: #e3bcc6; font-size: .95rem; } .destacado h2 { font-size: 1.7rem; line-height: 1.2; letter-spacing: -.02em; margin: 4px 0 8px; text-wrap: balance; }
@@ -196,6 +207,7 @@ dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14
   h1 { font-size: 1.55rem; }
   .titulo { flex-direction: column; align-items: flex-start; }
   .destacado > div, .resumen { padding: 24px 20px; } .destacado h2 { font-size: 1.4rem; } .destacado .boton { width: 100%; }
+  .materias { grid-template-columns: minmax(0, 1fr); } .dibujo { height: 140px; }
   .tarjetas { grid-template-columns: minmax(0, 1fr); gap: 10px; } .tarjeta { min-height: 0; } .tarjeta.bloqueada { padding-block: 14px; } .tarjeta.bloqueada .icono { position: absolute; right: 18px; top: 50%; margin: -10px 0 0; }
   .filtros { grid-template-columns: 1fr 1fr; } .filtros > :first-child { grid-column: 1 / -1; }
   .plegable > div { padding-left: 14px; }
