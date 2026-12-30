@@ -3,7 +3,6 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   const trazos = {
-    inicio: '<path d="M3 11l9-8 9 8v10h-6v-7H9v7H3z"/>',
     libro: '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
     reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     barras: '<path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/>',
