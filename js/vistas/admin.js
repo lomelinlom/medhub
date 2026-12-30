@@ -27,8 +27,22 @@
     cuerpo: campo("Contraseña nueva", '<input name="contrasena" autocomplete="off" autocapitalize="none" spellcheck="false">', "Al menos 8 caracteres. Anótala para dársela al estudiante: no volverá a mostrarse. La anterior dejará de servir y se cerrará su sesión donde la tenga abierta."),
     alGuardar: async (f) => { await api().cambiarContrasena(u.id, f.contrasena.value); aviso("Contraseña cambiada"); } });
 
+  // Permiso por materia desde la lista: marcada = toda la materia. Los permisos por capítulo o unidad se ajustan en «Permisos».
+  const partesDe = (m) => new Set(["materia:" + m.id, ...m.capitulos.flatMap((c) => ["capitulo:" + c.id, ...c.unidades.map((x) => "unidad:" + x.id)])]);
+  const casillasMateria = (u, ms) => (u.tipo === "demo" ? "<small>Solo lo marcado como Demo</small>" : `<span class="materias-cuenta">${ms.map((m) => {
+    const toda = u.permisos.some((p) => p.ambito === "materia" && p.id === m.id); const partes = partesDe(m);
+    return `<label class="marcar"><input type="checkbox" data-materia="${esc(m.id)}" data-cuenta="${esc(u.id)}" aria-label="${esc(u.nombre)} puede ver ${esc(m.nombre)}" ${toda ? "checked" : ""}><span>${esc(m.nombre)}${!toda && u.permisos.some((p) => partes.has(p.ambito + ":" + p.id)) ? "<small>Solo una parte</small>" : ""}</span></label>`;
+  }).join("")}</span>`);
+  async function cambiarMateria(u, m, ver) {
+    const partes = partesDe(m);
+    const resto = (await api().usuario(u.id)).permisos.filter((p) => !partes.has(p.ambito + ":" + p.id));
+    u.permisos = ver ? [...resto, { ambito: "materia", id: m.id }] : resto;
+    await api().guardarPermisos(u.id, u.permisos);
+  }
+
   v["admin/usuarios"] = async () => {
-    const us = await api().usuarios();
+    const [us, contenido] = await Promise.all([api().usuarios(), api().contenido()]);
+    const ms = contenido.filter((m) => m.publicada);
     return { titulo: "Usuarios", html: titulo("Usuarios", "Solo el administrador crea cuentas.", '<a class="boton" href="#/admin/usuarios/nuevo">Crear cuenta</a>')
       + `<div class="filtros"><input type="search" data-f="texto" aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo">
         <select data-f="tipo" aria-label="Tipo"><option value="">Todos los tipos</option><option value="demo">Demo</option><option value="completa">Completa</option></select>
@@ -38,12 +52,22 @@
         const pintar = () => {
           const t = f.texto.value.trim().toLowerCase();
           const r = us.filter((u) => (!t || `${u.nombre} ${u.correo}`.toLowerCase().includes(t)) && (!f.tipo.value || u.tipo === f.tipo.value) && (!f.estado.value || u.estado === f.estado.value));
-          raiz.querySelector("[data-lista]").innerHTML = r.length ? tabla(["Cuenta", "Tipo", "Estado", "Vencimiento", "Imágenes"], r.map((u) => [persona(u) + acciones(u), tipo(u.tipo), estado(u.estado), u.tipo ? fecha(u.vence) : "Sin licencia",
+          raiz.querySelector("[data-lista]").innerHTML = r.length ? tabla(["Cuenta", "Tipo", "Estado", "Vencimiento", "Materias", "Imágenes"], r.map((u) => [persona(u) + acciones(u), tipo(u.tipo), estado(u.estado), u.tipo ? fecha(u.vence) : "Sin licencia", casillasMateria(u, ms),
             `<label class="marcar"><input type="checkbox" data-laminas="${esc(u.id)}" aria-label="${esc(u.nombre)} puede ver las imágenes" ${u.laminas ? "checked" : ""}><span>${u.laminas ? "Sí" : "No"}</span></label>`])) : vacio(us.length ? "Ninguna cuenta coincide con la búsqueda." : "Todavía no hay cuentas de estudiantes.");
         };
         const lista = raiz.querySelector("[data-lista]");
         lista.onchange = async (e) => {
-          const c = e.target; const u = us.find((x) => x.id === c.dataset.laminas);
+          const c = e.target;
+          if (c.dataset.materia) {
+            const q = us.find((x) => x.id === c.dataset.cuenta); const m = ms.find((x) => x.id === c.dataset.materia); const abrir = c.checked;
+            c.disabled = true;
+            try { await cambiarMateria(q, m, abrir); aviso(abrir ? `${q.nombre} ya puede ver ${m.nombre}` : `${q.nombre} ya no ve ${m.nombre}`); }
+            catch (x) { q.permisos = await api().usuario(q.id).then((n) => n.permisos, () => q.permisos); aviso(x.message); }
+            pintar();
+            lista.querySelector(`[data-cuenta="${CSS.escape(q.id)}"][data-materia="${CSS.escape(m.id)}"]`)?.focus({ preventScroll: true });
+            return;
+          }
+          const u = us.find((x) => x.id === c.dataset.laminas);
           if (!u) return;
           const ver = c.checked;
           c.disabled = true;
