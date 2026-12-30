@@ -1,5 +1,5 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, pdfCompleto, conectarImagenes, conectarResumenes, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion, medidor, revision, hace } = App.ui;
+  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, pdfCompleto, conectarImagenes, conectarResumenes, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion, medidor, revision, hace, visto } = App.ui;
   const api = () => App.servicios;
   const v = App.vistas;
   const persona = (u) => `<span><a class="enlace" href="#/admin/usuarios/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`;
@@ -41,18 +41,23 @@
   }
 
   v["admin/usuarios"] = async () => {
-    const [us, contenido] = await Promise.all([api().usuarios(), api().contenido()]);
+    const [cuentas, contenido, primeras] = await Promise.all([api().usuarios(), api().contenido(), api().visitas()]);
+    let visitas = primeras;
+    const enLinea = (u) => !!visitas.get(u.id)?.enLinea;
+    const us = [...cuentas].sort((a, b) => enLinea(b) - enLinea(a)); // Primero quienes están en línea
+    const visita = (u) => `<small class="visita ${enLinea(u) ? "en-linea" : ""}" data-visita="${esc(u.id)}">${esc(visto(visitas.get(u.id)))}</small>`;
+    const total = () => { const n = us.filter(enLinea).length; return n ? `${n} en línea ahora` : "Nadie en línea ahora"; };
     const ms = contenido.filter((m) => m.publicada);
     return { titulo: "Usuarios", html: titulo("Usuarios", "Solo el administrador crea cuentas.", '<a class="boton" href="#/admin/usuarios/nuevo">Crear cuenta</a>')
-      + `<div class="filtros"><input type="search" data-f="texto" aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo">
+      + `<p class="visita ${us.some(enLinea) ? "en-linea" : ""}" data-en-linea>${total()}</p><div class="filtros"><input type="search" data-f="texto" aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo">
         <select data-f="tipo" aria-label="Tipo"><option value="">Todos los tipos</option><option value="demo">Demo</option><option value="completa">Completa</option></select>
-        <select data-f="estado" aria-label="Estado"><option value="">Todos los estados</option><option value="activa">Activa</option><option value="vencida">Vencida</option><option value="suspendida">Suspendida</option><option value="sin-licencia">Sin licencia</option></select></div><div data-lista aria-live="polite"></div>`,
+        <select data-f="estado" aria-label="Estado"><option value="">Todos los estados</option><option value="activa">Activa</option><option value="vencida">Vencida</option><option value="suspendida">Suspendida</option><option value="sin-licencia">Sin licencia</option></select></div><div data-lista></div>`,
       montar(raiz) {
         const f = Object.fromEntries([...raiz.querySelectorAll("[data-f]")].map((x) => [x.dataset.f, x]));
         const pintar = () => {
           const t = f.texto.value.trim().toLowerCase();
           const r = us.filter((u) => (!t || `${u.nombre} ${u.correo}`.toLowerCase().includes(t)) && (!f.tipo.value || u.tipo === f.tipo.value) && (!f.estado.value || u.estado === f.estado.value));
-          raiz.querySelector("[data-lista]").innerHTML = r.length ? tabla(["Cuenta", "Tipo", "Estado", "Vencimiento", "Materias", "Imágenes"], r.map((u) => [persona(u) + acciones(u), tipo(u.tipo), estado(u.estado), u.tipo ? fecha(u.vence) : "Sin licencia", casillasMateria(u, ms),
+          raiz.querySelector("[data-lista]").innerHTML = r.length ? tabla(["Cuenta", "Tipo", "Estado", "Vencimiento", "Materias", "Imágenes"], r.map((u) => [persona(u) + visita(u) + acciones(u), tipo(u.tipo), estado(u.estado), u.tipo ? fecha(u.vence) : "Sin licencia", casillasMateria(u, ms),
             `<label class="marcar"><input type="checkbox" data-laminas="${esc(u.id)}" aria-label="${esc(u.nombre)} puede ver las imágenes" ${u.laminas ? "checked" : ""}><span>${u.laminas ? "Sí" : "No"}</span></label>`])) : vacio(us.length ? "Ninguna cuenta coincide con la búsqueda." : "Todavía no hay cuentas de estudiantes.");
         };
         const lista = raiz.querySelector("[data-lista]");
@@ -87,6 +92,16 @@
         };
         Object.values(f).forEach((x) => { x.oninput = pintar; });
         pintar();
+        // Cada minuto se actualiza quién está en línea, sin mover la lista
+        const reloj = setInterval(async () => {
+          if (!lista.isConnected) { clearInterval(reloj); return; }
+          if (document.hidden) return;
+          try { visitas = await api().visitas(); } catch { return; } // Sin conexión: queda lo último que se supo
+          lista.querySelectorAll("[data-visita]").forEach((x) => { const u = us.find((y) => y.id === x.dataset.visita); if (u) x.outerHTML = visita(u); });
+          const t = raiz.querySelector("[data-en-linea]");
+          t.textContent = total();
+          t.classList.toggle("en-linea", us.some(enLinea));
+        }, App.config.cadaMinuto || 60000);
       } };
   };
 
