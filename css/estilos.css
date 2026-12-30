@@ -124,7 +124,7 @@ a.tarjeta:hover { border-color: var(--vino-vivo); } a.tarjeta:hover strong { col
 .tabla { width: 100%; border-collapse: collapse; }
 .tabla th { text-align: left; font-weight: 500; font-size: .85rem; color: var(--suave); padding: 0 14px 10px 0; }
 .tabla td { border-top: 1px solid var(--linea); padding: 13px 14px 13px 0; font-variant-numeric: tabular-nums; }
-.tabla td small { display: block; }
+.tabla td small { display: block; } .materias-cuenta { display: grid; justify-items: start; }
 .de-cuenta { gap: 0 18px; margin-top: 4px; }
 
 /* Formularios */
