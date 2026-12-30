@@ -18,36 +18,65 @@
     }).join("")}</ul>`;
   }
 
+  // Dibujos de las materias. Una materia sin dibujo propio muestra un libro.
+  const costillas = [0, 1, 2, 3, 4, 5].map((k) => { const y = 34 + k * 17; const w = 46 + k * 9 - (k > 4 ? 6 : 0);
+    return [1, -1].map((s) => `<path d="M${200 + s * 7} ${y}C${200 + s * w} ${y - 20} ${200 + s * (w + 34)} ${y + 16} ${200 + s * (w - 4)} ${y + 30}"/>`).join(""); }).join("");
+  const celulas = Array.from({ length: 11 }, (_, k) => { const x = k * 38 - 9;
+    return `<path d="M${x} 48v74h38V48"/><ellipse cx="${x + 19}" cy="${k % 2 ? 96 : 90}" rx="8" ry="14" class="relleno"/>${[5, 12, 19, 26, 33].map((d) => `<path d="M${x + d} 48V36"/>`).join("")}`; }).join("");
+  const DIBUJOS = {
+    anatomia: `<path d="M200 14v128" stroke-width="9" class="tenue"/>${costillas}<path d="M194 24h12l-2 74-4 10-4-10z" class="relleno"/><path d="M190 22C160 8 128 14 106 26M210 22c30-14 62-8 84 4"/>`,
+    histologia: `${celulas}<path d="M0 48h400"/><path d="M0 125h400" stroke-width="5" class="tenue"/><path d="M0 142c50-14 90 12 140 0s90-10 140 2 80 4 120-4M0 158c60 8 110-10 170-2s150 8 230-4"/><ellipse cx="92" cy="150" rx="13" ry="4" class="relleno"/><ellipse cx="262" cy="151" rx="13" ry="4" class="relleno"/>`,
+  };
+  const dibujo = (nombre) => {
+    const limpio = nombre.normalize("NFD").replace(/[^A-Za-z]/g, "").toLowerCase();
+    const d = DIBUJOS[Object.keys(DIBUJOS).find((k) => limpio.startsWith(k))]; // «Anatomía Humana» usa el de anatomía
+    return `<span class="dibujo">${d ? `<svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>` : icono("libro")}</span>`;
+  };
+
+  const avisoDe = (u) => (u.estado === "suspendida" ? "Tu cuenta está suspendida. Consulta al administrador."
+    : u.estado === "vencida" ? "Tu acceso venció. Consulta al administrador para renovarlo."
+    : u.estado === "sin-licencia" ? "Tu cuenta todavía no tiene una licencia. Consulta al administrador." : "");
+
+  // Al entrar se elige la materia. Las que no están publicadas se ven bloqueadas.
+  function tarjetaMateria(m, avisoCuenta) {
+    const cuerpo = (pie) => `${dibujo(m.nombre)}<span class="texto"><strong>${esc(m.nombre)}</strong><small>${esc(m.descripcion)}</small>${pie}</span>`;
+    if (!m.publicada) return `<li><div class="materia proxima">${cuerpo("")}<span class="sello">${icono("candado")}Próximamente</span></div></li>`;
+    const us = unidadesDe(m).filter((x) => x.acceso); const n = us.filter((x) => x.mejor !== null).length;
+    return `<li><a class="materia" href="#/estudiante/materia/${esc(m.id)}">${cuerpo(avisoCuenta ? "" : `<span class="pie"><small>${!us.length ? "No incluida en tu cuenta" : n ? `${n} de ${plural(us.length, "unidad practicada", "unidades practicadas")}` : "Sin empezar"}</small>${us.length ? medidor(n, us.length) : ""}</span>`)}</a></li>`;
+  }
+
   v["estudiante"] = async () => {
-    const [u, ms, hist, est] = await Promise.all([api().estudianteActual(), api().materias(), api().historial(), api().estadisticasPersonales()]);
-    const abiertas = ms.flatMap(unidadesDe).filter((x) => x.acceso);
+    const [u, ms] = await Promise.all([api().estudianteActual(), api().materias()]);
+    const avisoCuenta = avisoDe(u);
+    const orden = [...ms].sort((a, b) => !a.publicada - !b.publicada);
+    return { titulo: "Materias", html: titulo(`Hola, ${u.nombre.split(" ")[0]}`, u.tipo ? `Cuenta ${tipo(u.tipo)}. ${vigencia(u)}.` : "")
+      + (avisoCuenta ? `<p class="error">${avisoCuenta}</p>` : "")
+      + (orden.length ? `<section><h2>Elige tu materia</h2><ul class="materias">${orden.map((m) => tarjetaMateria(m, avisoCuenta)).join("")}</ul></section>` : vacio("Todavía no hay materias.")) };
+  };
+  v["estudiante/materias"] = v["estudiante"]; // Enlaces guardados de antes
+
+  // Portada de una materia: qué sigue, capítulos y actividad
+  v["estudiante/materia/:materia"] = async (p) => {
+    const [u, m, historial] = await Promise.all([api().estudianteActual(), materiaPublicada(p.materia), api().historial()]);
+    const propias = new Set(unidadesDe(m).map((x) => x.id));
+    const hist = historial.filter((i) => propias.has(i.unidadId));
+    const suma = (k) => hist.reduce((s, i) => s + i[k], 0);
+    const abiertas = unidadesDe(m).filter((x) => x.acceso);
     const disponibles = abiertas.filter((x) => x.preguntas);
     // Prioriza lo que falta practicar y después la puntuación más baja
     const siguiente = [...disponibles].sort((a, b) => (a.mejor ?? -1) - (b.mejor ?? -1))[0];
-    const avisoCuenta = u.estado === "suspendida" ? "Tu cuenta está suspendida. Consulta al administrador."
-      : u.estado === "vencida" ? "Tu acceso venció. Consulta al administrador para renovarlo."
-      : u.estado === "sin-licencia" ? "Tu cuenta todavía no tiene una licencia. Consulta al administrador." : "";
-    const capituloDe = (x) => ms.flatMap((m) => m.capitulos).find((c) => c.unidades.includes(x));
+    const avisoCuenta = avisoDe(u);
+    const capituloDe = (x) => m.capitulos.find((c) => c.unidades.includes(x));
     const hechas = disponibles.filter((x) => x.mejor !== null).length;
-    return { titulo: "Inicio", html: titulo(`Hola, ${u.nombre.split(" ")[0]}`, u.tipo ? `Cuenta ${tipo(u.tipo)}. ${vigencia(u)}.` : "")
+    return { titulo: m.nombre, html: migas([["Materias", "#/estudiante"]]) + titulo(m.nombre, m.descripcion)
       + (avisoCuenta ? `<p class="error">${avisoCuenta}</p>` : siguiente
         ? `<div class="destacado"><div><small>${hechas ? "Sigue con" : "Empieza por"}</small><h2>${esc(siguiente.nombre)}</h2><p>${esc(capituloDe(siguiente).nombre)}. ${siguiente.mejor === null ? "Aún no la has practicado" : `Tu mejor resultado: ${siguiente.mejor}%`}.</p><a class="boton" href="#/estudiante/cuestionario/${esc(siguiente.id)}">Practicar</a></div>
           <dl class="resumen"><div><dt>Unidades practicadas</dt><dd>${hechas}<small> de ${disponibles.length}</small></dd>${medidor(hechas, disponibles.length)}</div>
-            <div><dt>Cuestionarios</dt><dd>${est.intentos}</dd></div><div><dt>Aciertos</dt><dd>${est.respondidas ? est.promedio + "%" : "–"}</dd></div></dl></div>`
-        : abiertas.length ? vacio("Tu temario ya está disponible. Las preguntas se agregarán pronto.", '<a class="boton" href="#/estudiante/materias">Ver temario</a>')
+            <div><dt>Cuestionarios</dt><dd>${hist.length}</dd></div><div><dt>Aciertos</dt><dd>${suma("total") ? Math.round((suma("aciertos") / suma("total")) * 100) + "%" : "–"}</dd></div></dl></div>`
+        : abiertas.length ? vacio("Tu temario ya está disponible. Las preguntas se agregarán pronto.", `<a class="boton" href="#/estudiante/materias/${esc(m.id)}">Ver temario</a>`)
         : vacio("Todavía no tienes unidades asignadas."))
-      + (avisoCuenta ? "" : ms.filter((m) => m.publicada && m.capitulos.length).map((m) => `<section><div class="encabezado"><h2>${esc(m.nombre)}</h2><a class="enlace" href="#/estudiante/materias/${esc(m.id)}">Ver todo el temario</a></div>${tarjetas(m)}</section>`).join(""))
+      + (avisoCuenta || !m.capitulos.length ? "" : `<section><div class="encabezado"><h2>Capítulos</h2><a class="enlace" href="#/estudiante/materias/${esc(m.id)}">Ver todo el temario</a></div>${tarjetas(m)}</section>`)
       + `<section><div class="encabezado"><h2>Actividad reciente</h2>${hist.length ? '<a class="enlace" href="#/estudiante/historial">Ver historial</a>' : ""}</div>${hist.length ? `<ul class="lista">${hist.slice(0, 3).map(filaIntento).join("")}</ul>` : '<p class="nota">Aquí verás tus cuestionarios terminados.</p>'}</section>` };
-  };
-
-  v["estudiante/materias"] = async () => {
-    const ms = await api().materias();
-    return { titulo: "Materias", html: titulo("Materias", "Elige una materia para ver sus capítulos.")
-      + `<ul class="lista">${ms.map((m) => {
-        const us = unidadesDe(m);
-        if (!m.publicada) return `<li><div class="fila bloqueada"><span><strong>${esc(m.nombre)}</strong><small>${esc(m.descripcion)}</small></span><span>Próximamente</span></div></li>`;
-        return `<li><a class="fila" href="#/estudiante/materias/${esc(m.id)}"><span><strong>${esc(m.nombre)}</strong><small>${esc(m.descripcion)}</small><small>${avance(us)}</small></span>${icono(us.some((x) => x.acceso) ? "flecha" : "candado")}</a></li>`;
-      }).join("")}</ul>` };
   };
 
   const filaUnidad = (u) => {
@@ -67,7 +96,7 @@
 
   v["estudiante/materias/:materia"] = async (p) => {
     const [m, rs] = await Promise.all([materiaPublicada(p.materia), api().resumenes()]);
-    return { titulo: m.nombre, html: migas([["Materias", "#/estudiante/materias"]]) + titulo(m.nombre, m.descripcion)
+    return { titulo: `Temario de ${m.nombre}`, html: migas([["Materias", "#/estudiante"], [m.nombre, `#/estudiante/materia/${m.id}`]]) + titulo("Temario", m.nombre)
       + (m.capitulos.length ? interruptorClinica() + botonesPlegar + m.capitulos.map((c) => plegable(c.id, c.nombre, notaAcceso(c.unidades), temas(c, rs))).join("") : vacio("Esta materia aún no tiene capítulos.")),
       montar(raiz) { if (m.capitulos.length) { conectarPlegar(raiz); conectarClinica(raiz); conectarResumenes(raiz); } } };
   };
@@ -76,7 +105,7 @@
     const [m, rs] = await Promise.all([materiaPublicada(p.materia), api().resumenes()]);
     const c = m.capitulos.find((x) => x.id === p.capitulo);
     if (!c) throw new Error("No se encontró el capítulo.");
-    return { titulo: c.nombre, html: migas([["Materias", "#/estudiante/materias"], [m.nombre, `#/estudiante/materias/${m.id}`]]) + titulo(c.nombre, avance(c.unidades))
+    return { titulo: c.nombre, html: migas([["Materias", "#/estudiante"], [m.nombre, `#/estudiante/materia/${m.id}`]]) + titulo(c.nombre, avance(c.unidades))
       + temas(c, rs), montar: conectarResumenes };
   };
 
@@ -119,7 +148,7 @@
   v["estudiante/cuestionario/:unidad"] = async (p) => {
     const q = await api().cuestionario(p.unidad);
     const volver = `#/estudiante/materias/${q.materia.id}`;
-    const cabecera = migas([[q.materia.nombre, volver], [q.capitulo.nombre, `${volver}/${q.capitulo.id}`]]);
+    const cabecera = migas([[q.materia.nombre, `#/estudiante/materia/${q.materia.id}`], [q.capitulo.nombre, `${volver}/${q.capitulo.id}`]]);
     if (!q.preguntas.length) return { titulo: q.unidad.nombre, html: cabecera + titulo(q.unidad.nombre, q.unidad.tema)
       + (q.unidad.detalle ? `<section><h2>Contenido</h2>${puntos(q.unidad.detalle)}</section>` : "") + vacio("Esta unidad todavía no tiene preguntas.", `<a class="boton sutil" href="${esc(volver)}">Volver al temario</a>`) };
 
@@ -190,7 +219,7 @@
     const r = await api().resultado(p.id);
     return { titulo: "Resultado", html: migas([["Historial", "#/estudiante/historial"]]) + titulo(r.unidad, `${r.capitulo}, ${fecha(r.fecha)}`)
       + `<p class="puntaje">${r.porcentaje}%</p><p style="margin:12px 0 24px">${r.aciertos} de ${plural(r.total, "respuesta correcta", "respuestas correctas")}</p>
-      <div class="acciones">${r.acceso ? `<a class="boton" href="#/estudiante/cuestionario/${esc(r.unidadId)}">Repetir</a>` : ""}<a class="boton sutil" href="#/estudiante/materias">Ver materias</a></div>
+      <div class="acciones">${r.acceso ? `<a class="boton" href="#/estudiante/cuestionario/${esc(r.unidadId)}">Repetir</a>` : ""}<a class="boton sutil" href="#/estudiante">Ver materias</a></div>
       <section><h2>Revisión</h2>${r.detalle.length ? "" : vacio("La revisión solo está disponible mientras tu cuenta esté vigente.")}${revision(r.detalle)}</section>` };
   };
 
@@ -199,7 +228,7 @@
     return { titulo: "Historial", html: titulo("Historial", plural(h.length, "cuestionario terminado", "cuestionarios terminados"))
       + (h.length ? tabla(["Unidad", "Fecha", "Aciertos", "Resultado", "Revisión"], h.map((i) => [`<span>${esc(i.unidad)}<small>${esc(i.capitulo)}</small></span>`, fecha(i.fecha), `${i.aciertos} de ${i.total}`, `${i.porcentaje}%`,
         `<a class="enlace" href="#/estudiante/resultados/${esc(i.id)}" aria-label="Revisar ${esc(i.unidad)}, ${fecha(i.fecha)}">Revisar</a>`]))
-        : vacio("Cuando termines un cuestionario aparecerá aquí.", '<a class="boton" href="#/estudiante/materias">Ver materias</a>')) };
+        : vacio("Cuando termines un cuestionario aparecerá aquí.", '<a class="boton" href="#/estudiante">Ver materias</a>')) };
   };
 
   v["estudiante/estadisticas"] = async () => {
@@ -208,6 +237,6 @@
       + (e.intentos ? cifras([["Aciertos", e.promedio + "%"], ["Preguntas", e.respondidas], ["Cuestionarios", e.intentos], ["Unidades practicadas", e.unidades]])
         + `<section><h2>Resultado por cuestionario</h2>${columnas(e.evolucion.map((i) => ({ etiqueta: fechaCorta(i.fecha), valor: i.porcentaje, texto: i.porcentaje + "%", detalle: `${i.unidad}, ${fecha(i.fecha)}: ${i.aciertos} de ${i.total}` })), 100)}</section>
         <section><h2>Aciertos por capítulo</h2>${barras(e.porCapitulo)}</section>`
-        : vacio("Termina tu primer cuestionario para ver tus estadísticas.", '<a class="boton" href="#/estudiante/materias">Ver materias</a>')) };
+        : vacio("Termina tu primer cuestionario para ver tus estadísticas.", '<a class="boton" href="#/estudiante">Ver materias</a>')) };
   };
 })();
