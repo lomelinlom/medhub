@@ -142,8 +142,9 @@
     { capitulo: "Abdomen", temas: [""], libro: "Moore, 8.ª edición" },
     { capitulo: "Pelvis y periné", temas: [""], libro: "Moore, 8.ª edición" },
     { capitulo: "Miembro inferior", temas: [""], libro: "Moore, 8.ª edición" },
+    { capitulo: "Capítulo ", temas: [""], libro: "Ross, 8.ª edición" }, // Histología: «Capítulo 4: …»
   ];
-  App.fuenteDe = (capitulo, tema) => FUENTES.find((f) => f.capitulo === capitulo && f.temas.some((t) => (tema || "").startsWith(t)))?.libro ?? "";
+  App.fuenteDe = (capitulo, tema) => FUENTES.find((f) => (capitulo || "").startsWith(f.capitulo) && f.temas.some((t) => (tema || "").startsWith(t)))?.libro ?? "";
 
   v["estudiante/cuestionario/:unidad"] = async (p) => {
     const q = await api().cuestionario(p.unidad);
