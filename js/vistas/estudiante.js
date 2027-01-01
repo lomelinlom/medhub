@@ -7,15 +7,14 @@
 
   const filaIntento = (i) => `<li><a class="fila" href="#/estudiante/resultados/${esc(i.id)}"><span><strong>${esc(i.unidad)}</strong><small>${esc(i.capitulo)}, ${fecha(i.fecha)}</small></span><span>${i.aciertos}/${i.total}</span>${icono("flecha")}</a></li>`;
 
-  // Capítulos de una materia: primero los que la cuenta puede abrir
-  function tarjetas(m) {
+  // Capítulos de una materia, con sus temas y subtemas dentro: primero los que la cuenta puede abrir
+  function capitulos(m, rs) {
     const abiertas = (c) => c.unidades.filter((x) => x.acceso);
     const orden = [...m.capitulos].sort((a, b) => !abiertas(a).length - !abiertas(b).length);
-    return `<ul class="tarjetas">${orden.map((c) => {
-      const us = abiertas(c); const n = us.filter((x) => x.mejor !== null).length;
-      if (!us.length) return `<li><div class="tarjeta bloqueada"><strong>${esc(c.nombre)}</strong><small>No incluido en tu cuenta</small>${icono("candado")}</div></li>`;
-      return `<li><a class="tarjeta" href="#/estudiante/materias/${esc(m.id)}/${esc(c.id)}"><strong>${esc(c.nombre)}</strong><small>${us.length < c.unidades.length ? `${us.length} de ${c.unidades.length} unidades disponibles` : plural(us.length, "unidad", "unidades")}</small><span class="pie"><small>${n ? `${n} de ${us.length} practicadas` : "Sin empezar"}</small>${medidor(n, us.length)}</span></a></li>`;
-    }).join("")}</ul>`;
+    return orden.map((c) => {
+      const n = abiertas(c).filter((x) => x.mejor !== null).length;
+      return plegable(c.id, c.nombre, notaAcceso(c.unidades) + (n ? `, ${plural(n, "practicado", "practicados")}` : ""), temas(c, rs), "capitulo", pdfCompleto(c, rs));
+    }).join("");
   }
 
   // Dibujos de las materias. Una materia sin dibujo propio muestra un libro.
@@ -66,7 +65,7 @@
 
   // Portada de una materia: qué sigue, capítulos y actividad
   v["estudiante/materia/:materia"] = async (p) => {
-    const [u, m, historial] = await Promise.all([api().estudianteActual(), materiaPublicada(p.materia), api().historial()]);
+    const [u, m, historial, rs] = await Promise.all([api().estudianteActual(), materiaPublicada(p.materia), api().historial(), api().resumenes()]);
     const propias = new Set(unidadesDe(m).map((x) => x.id));
     const hist = historial.filter((i) => propias.has(i.unidadId));
     const suma = (k) => hist.reduce((s, i) => s + i[k], 0);
@@ -84,8 +83,9 @@
             <div><dt>Cuestionarios</dt><dd>${hist.length}</dd></div><div><dt>Aciertos</dt><dd>${suma("total") ? Math.round((suma("aciertos") / suma("total")) * 100) + "%" : "–"}</dd></div></dl></div>`
         : abiertas.length ? vacio("Tu temario ya está disponible. Las preguntas se agregarán pronto.", `<a class="boton" href="#/estudiante/materias/${esc(m.id)}">Ver temario</a>`)
         : vacio("Todavía no tienes unidades asignadas."))
-      + (avisoCuenta || !m.capitulos.length ? "" : `<section><div class="encabezado"><h2>Capítulos</h2><a class="enlace" href="#/estudiante/materias/${esc(m.id)}">Ver todo el temario</a></div>${tarjetas(m)}</section>`)
-      + `<section><div class="encabezado"><h2>Actividad reciente</h2>${hist.length ? '<a class="enlace" href="#/estudiante/historial">Ver historial</a>' : ""}</div>${hist.length ? `<ul class="lista">${hist.slice(0, 3).map(filaIntento).join("")}</ul>` : '<p class="nota">Aquí verás tus cuestionarios terminados.</p>'}</section>` };
+      + (avisoCuenta || !m.capitulos.length ? "" : `<section><div class="encabezado"><h2>Capítulos</h2><a class="enlace" href="#/estudiante/materias/${esc(m.id)}">Ver todo el temario</a></div>${botonesPlegar}${capitulos(m, rs)}</section>`)
+      + `<section><div class="encabezado"><h2>Actividad reciente</h2>${hist.length ? '<a class="enlace" href="#/estudiante/historial">Ver historial</a>' : ""}</div>${hist.length ? `<ul class="lista">${hist.slice(0, 3).map(filaIntento).join("")}</ul>` : '<p class="nota">Aquí verás tus cuestionarios terminados.</p>'}</section>`,
+      montar(raiz) { if (raiz.querySelector("[data-abrir]")) conectarPlegar(raiz); conectarResumenes(raiz); } };
   };
 
   const filaUnidad = (u) => {
@@ -95,7 +95,7 @@
   };
 
   const notaAcceso = (us) => { const n = us.filter((u) => u.acceso).length; return n === us.length ? plural(n, "subtema", "subtemas") : n ? `${n} de ${us.length} disponibles` : "Bloqueado"; };
-  const temas = (c, rs) => (c.unidades.length ? porTema(c, filaUnidad, notaAcceso, rs) : vacio("Este capítulo aún no tiene unidades."));
+  const temas = (c, rs) => (c.unidades.length ? porTema(c, filaUnidad, notaAcceso, rs, true) : vacio("Este capítulo aún no tiene unidades."));
 
   async function materiaPublicada(id) {
     const m = await api().materia(id);
