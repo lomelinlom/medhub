@@ -111,23 +111,26 @@
   const campo = (etiqueta, control, ayuda = "") => `<label class="campo"><span>${esc(etiqueta)}</span>${control}${ayuda ? `<small>${esc(ayuda)}</small>` : ""}</label>`;
 
   // Secciones que se abren y cierran. Recuerda las abiertas al ir y volver entre pantallas.
-  const abiertos = new Set();
+  // `cerrados` guarda las que salen abiertas de inicio y el usuario cerró.
+  const abiertos = new Set(), cerrados = new Set();
   document.addEventListener("toggle", (e) => {
     const k = e.target.dataset?.plegable;
-    if (k) abiertos[e.target.open ? "add" : "delete"](k);
+    if (!k) return;
+    abiertos[e.target.open ? "add" : "delete"](k);
+    cerrados[e.target.open ? "delete" : "add"](k);
   }, true);
-  const plegable = (k, t, nota, cuerpo, clase = "", extra = "") => `<details class="plegable ${clase}" data-plegable="${esc(k)}" ${abiertos.has(k) ? "open" : ""}>
+  const plegable = (k, t, nota, cuerpo, clase = "", extra = "", abierto = false) => `<details class="plegable ${clase}" data-plegable="${esc(k)}" ${abiertos.has(k) || (abierto && !cerrados.has(k)) ? "open" : ""}>
     <summary>${icono("flecha")}<span>${esc(t)}</span><small>${nota}</small>${extra}</summary><div>${cuerpo}</div></details>`;
   // Unidades de un capítulo reunidas por tema; las que no tienen tema van sueltas.
   // `resumenes` relaciona "capítulo/tema" con su PDF.
   const botonPdf = (a, de, texto) => (a ? `<button type="button" class="resumen-pdf" data-resumen="${esc(a)}" aria-label="Abrir el resumen en PDF de ${esc(de)}">${icono("documento")}${texto}</button>` : "");
   // PDF con todos los temas del capítulo; va junto a su título. Lleva el mismo nombre de tema que en la base de datos.
   const pdfCompleto = (c, resumenes = {}) => botonPdf(resumenes[`${c.id}/Capítulo completo`], `todo el capítulo ${c.nombre}`, "PDF completo");
-  function porTema(c, fila, nota, resumenes = {}) {
+  function porTema(c, fila, nota, resumenes = {}, abierto = false) {
     const boton = (t) => botonPdf(resumenes[`${c.id}/${t}`], t, "Resumen");
     const temas = new Map();
     c.unidades.forEach((u) => temas.set(u.tema || "", [...(temas.get(u.tema || "") || []), u]));
-    return [...temas].map(([t, us]) => { const lista = `<ul class="lista">${us.map(fila).join("")}</ul>`; return t ? plegable(`${c.id}/${t}`, t, nota(us), lista, "tema", boton(t)) : lista; }).join("");
+    return [...temas].map(([t, us]) => { const lista = `<ul class="lista">${us.map(fila).join("")}</ul>`; return t ? plegable(`${c.id}/${t}`, t, nota(us), lista, "tema", boton(t), abierto) : lista; }).join("");
   }
   const botonesPlegar = '<div class="acciones plegar"><button class="enlace" type="button" data-abrir>Abrir todo</button><button class="enlace" type="button" data-cerrar>Cerrar todo</button></div>';
   function conectarPlegar(raiz) {
