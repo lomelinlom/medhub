@@ -151,6 +151,7 @@
     { capitulo: "Abdomen", temas: [""], libro: "Moore, 8.ª edición" },
     { capitulo: "Pelvis y periné", temas: [""], libro: "Moore, 8.ª edición" },
     { capitulo: "Miembro inferior", temas: [""], libro: "Moore, 8.ª edición" },
+    { capitulo: "Genética ", temas: [""], libro: "Thompson, 8.ª edición" },
     { materia: "Embriología", capitulo: "Capítulo ", temas: [""], libro: "Arteaga, 3.ª edición" }, // «Genética & Embriología»
     { capitulo: "Capítulo ", temas: [""], libro: "Ross, 8.ª edición" }, // Histología: «Capítulo 4: …»
   ];
