@@ -32,6 +32,7 @@
     + bola(356, 85, 25) + [[344, 70], [357, 68], [350, 80], [363, 78]].map(([x, y]) => bola(x, y, 6.5, 'class="relleno"')).join("");
   const DIBUJOS = {
     embriologia: etapas,
+    geneticaembriologia: etapas,
     anatomia: `<path d="M200 14v128" stroke-width="9" class="tenue"/>${costillas}<path d="M194 24h12l-2 74-4 10-4-10z" class="relleno"/><path d="M190 22C160 8 128 14 106 26M210 22c30-14 62-8 84 4"/>`,
     histologia: `${celulas}<path d="M0 48h400"/><path d="M0 125h400" stroke-width="5" class="tenue"/><path d="M0 142c50-14 90 12 140 0s90-10 140 2 80 4 120-4M0 158c60 8 110-10 170-2s150 8 230-4"/><ellipse cx="92" cy="150" rx="13" ry="4" class="relleno"/><ellipse cx="262" cy="151" rx="13" ry="4" class="relleno"/>`,
   };
@@ -150,9 +151,10 @@
     { capitulo: "Abdomen", temas: [""], libro: "Moore, 8.ª edición" },
     { capitulo: "Pelvis y periné", temas: [""], libro: "Moore, 8.ª edición" },
     { capitulo: "Miembro inferior", temas: [""], libro: "Moore, 8.ª edición" },
+    { materia: "Embriología", capitulo: "Capítulo ", temas: [""], libro: "Arteaga, 3.ª edición" }, // «Genética & Embriología»
     { capitulo: "Capítulo ", temas: [""], libro: "Ross, 8.ª edición" }, // Histología: «Capítulo 4: …»
   ];
-  App.fuenteDe = (capitulo, tema) => FUENTES.find((f) => (capitulo || "").startsWith(f.capitulo) && f.temas.some((t) => (tema || "").startsWith(t)))?.libro ?? "";
+  App.fuenteDe = (capitulo, tema, materia) => FUENTES.find((f) => (!f.materia || (materia || "").includes(f.materia)) && (capitulo || "").startsWith(f.capitulo) && f.temas.some((t) => (tema || "").startsWith(t)))?.libro ?? "";
 
   v["estudiante/cuestionario/:unidad"] = async (p) => {
     const q = await api().cuestionario(p.unidad);
@@ -161,7 +163,7 @@
     if (!q.preguntas.length) return { titulo: q.unidad.nombre, html: cabecera + titulo(q.unidad.nombre, q.unidad.tema)
       + (q.unidad.detalle ? `<section><h2>Contenido</h2>${puntos(q.unidad.detalle)}</section>` : "") + vacio("Esta unidad todavía no tiene preguntas.", `<a class="boton sutil" href="${esc(volver)}">Volver al temario</a>`) };
 
-    const fuente = App.fuenteDe(q.capitulo.nombre, q.unidad.tema);
+    const fuente = App.fuenteDe(q.capitulo.nombre, q.unidad.tema, q.materia.nombre);
     return { titulo: q.unidad.nombre, html: `<div class="cuestionario">${cabecera}<h1 tabindex="-1">${esc(q.unidad.nombre)}</h1>${q.preguntas.some((x) => x.clinica) ? interruptorClinica() : ""}<div data-zona></div></div>`,
       montar(raiz) {
         const zona = raiz.querySelector("[data-zona]");
