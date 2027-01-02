@@ -223,6 +223,24 @@ dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14
 .puede-ver { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; } .puede-ver .materias-cuenta { display: contents; } .puede-ver .marcar small { display: block; }
 .cuentas .de-cuenta { grid-column: 1 / -1; margin: 0; padding-top: 8px; border-top: 1px solid var(--linea); } .cuentas .aparte { margin-left: auto; } .cuentas .aparte, .cuentas .aparte + .enlace { color: var(--suave); }
 
+/* Estadísticas del estudiante */
+.rendimiento { display: flex; align-items: center; gap: 28px 44px; padding: 32px 36px; background: #3b1a24; border-radius: 12px; } .rendimiento > div:last-child { flex: 1; min-width: 0; }
+.rendimiento h2 { font-size: 1.6rem; letter-spacing: -.02em; } .rendimiento p { color: #e3bcc6; } .rendimiento .cifras { margin-top: 22px; gap: 16px 44px; } .rendimiento .cifras dt, .rendimiento small { color: #e3bcc6; }
+.anillo { position: relative; width: 168px; flex: none; } .anillo svg { display: block; transform: rotate(-90deg); } .anillo circle { fill: none; stroke: #5d2c3a; stroke-width: 10; } .anillo .lleno { stroke: var(--vino-claro); }
+.anillo p { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; } .anillo b { color: var(--texto); font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -.03em; }
+.tarjeta { padding: 24px 28px; background: var(--panel); border-radius: 12px; } .tarjeta .pista { background: #2c2829; border-radius: 4px; } .tarjeta > h2 { font-size: 1.25rem; margin-bottom: 10px; }
+.linea { display: grid; grid-template-columns: 44px minmax(0, 1fr); padding-top: 26px; } .escala { display: flex; flex-direction: column; justify-content: space-between; margin: -10px 0; color: var(--suave); font-size: .8rem; }
+.trazo { position: relative; height: 190px; background: linear-gradient(var(--linea), var(--linea)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--linea), var(--linea)) 0 50% / 100% 1px no-repeat, linear-gradient(#4a4345, #4a4345) 0 100% / 100% 1px no-repeat; }
+.trazo svg { position: absolute; inset: 0; width: 100%; height: 100%; } .trazo polyline { fill: none; stroke: var(--vino-claro); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; } .trazo polygon { fill: #df8ea11a; }
+.trazo ol { position: absolute; inset: 0; display: flex; } .trazo li { flex: 1; } .trazo a { position: relative; display: block; height: 100%; text-decoration: none; border-radius: var(--radio); }
+.trazo i { position: absolute; left: 50%; bottom: var(--y); width: 12px; height: 12px; margin: 0 0 -6px -6px; border-radius: 50%; background: var(--vino-claro); box-shadow: 0 0 0 2px var(--panel); }
+.trazo b { position: absolute; left: 50%; bottom: calc(var(--y) + 9px); transform: translateX(-50%); font-size: .9rem; font-weight: 600; visibility: hidden; } .trazo .con-valor b { visibility: visible; }
+.trazo a:hover, .trazo a:focus-visible { background: #ffffff0a; } .trazo a:hover i, .trazo a:focus-visible i { background: var(--texto); }
+.globo { position: absolute; z-index: 2; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: 220px; padding: 10px 14px; background: #2c2829; border-radius: 8px; font-size: .85rem; visibility: hidden; pointer-events: none; } .globo strong { display: block; }
+.trazo li:first-child:not(:last-child) .globo { left: 0; transform: none; } .trazo li:last-child:not(:first-child) .globo { left: auto; right: 0; transform: none; } .trazo a:hover .globo, .trazo a:focus-visible .globo { visibility: visible; }
+.fechas { grid-column: 2; display: flex; justify-content: space-between; margin-top: 10px; color: var(--suave); font-size: .85rem; }
+.ficha { padding: 20px 24px; background: var(--panel); border-radius: 12px; } .ficha small, .ficha b { display: block; } .ficha b { font-size: 1.2rem; font-weight: 600; } .ficha span { color: var(--suave); font-size: .95rem; } .ficha small { color: var(--bien); }
+
 @media (max-width: 900px) {
   .con-marco { display: block; }
   .barra-movil { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--linea); position: sticky; top: 0; background: var(--fondo); z-index: 3; }
@@ -245,6 +263,8 @@ dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14
   .filtros.de-dos { grid-template-columns: minmax(0, 1fr); } .filtros.de-cuatro { grid-template-columns: 1fr 1fr; } .filtros.de-cuatro > :last-child { grid-column: 1 / -1; }
   .cuentas dl { flex-wrap: wrap; } .aviso-alumno { flex-direction: column; align-items: flex-start; }
   .filtros { grid-template-columns: 1fr 1fr; } .filtros > :first-child { grid-column: 1 / -1; }
+  .rendimiento { flex-direction: column; align-items: stretch; padding: 26px 20px; } .rendimiento .anillo { align-self: center; } .rendimiento > div:last-child { text-align: center; } .rendimiento .cifras { grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; } .rendimiento .cifras dd { font-size: 1.6rem; }
+  .tarjeta { padding: 20px 18px; } .linea { grid-template-columns: 40px minmax(0, 1fr); } .trazo { height: 160px; } .globo { max-width: 170px; }
   .plegable > div { padding-left: 14px; } .plegable .directo { padding-left: 14px; }
   .capitulo > summary { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 10px; } .capitulo > summary > .icono { grid-row: 1 / 3; } .capitulo > summary > small { grid-column: 2; text-align: left; } .capitulo > summary > .resumen-pdf { grid-area: 1 / 3 / 3 / 4; align-self: center; }
   .con-medidor { min-width: 120px; }
