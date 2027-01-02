@@ -4,18 +4,102 @@
   const v = App.vistas;
   const persona = (u) => `<span><a class="enlace" href="#/admin/usuarios/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`;
   const porVencer = (us) => us.filter((u) => u.activa && u.vence && dias(u.vence) <= 30).sort((a, b) => new Date(a.vence) - new Date(b.vence));
-  const actividad = (e) => columnas(e.semanas.map((s) => ({ etiqueta: fechaCorta(s.fecha), valor: s.valor, texto: s.valor, detalle: `Semana hasta el ${fecha(s.fecha)}: ${plural(s.valor, "cuestionario", "cuestionarios")}` })), Math.max(...e.semanas.map((s) => s.valor)));
+  // ---- Cálculos sobre los cuestionarios terminados ----
+  const inicioDia = (atras = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - atras); return d; };
+  const entre = (is, desde, hasta) => is.filter((i) => new Date(i.fecha) >= desde && (!hasta || new Date(i.fecha) < hasta));
+  const sumar = (l, k) => l.reduce((s, x) => s + x[k], 0);
+  const promedio = (is) => (sumar(is, "total") ? Math.round((sumar(is, "aciertos") / sumar(is, "total")) * 100) : null);
+  const porcentaje = (is) => (promedio(is) === null ? "–" : promedio(is) + "%");
+  const grupos = (l, clave) => { const g = new Map(); l.forEach((x) => g.set(x[clave], [...(g.get(x[clave]) || []), x])); return [...g.values()]; };
+  const dificiles = (is) => grupos(is, "unidadId").map((g) => ({ nombre: g[0].unidad, aciertos: sumar(g, "aciertos"), total: sumar(g, "total"), porcentaje: promedio(g) ?? 0 })).filter((x) => x.total && x.porcentaje < 100).sort((a, b) => a.porcentaje - b.porcentaje || b.total - a.total);
+  const enColumnas = (datos) => columnas(datos.map((d) => ({ texto: d.valor || "\u00a0", ...d })), Math.max(1, ...datos.map((d) => d.valor)));
+  const nCuestionarios = (n) => plural(n, "cuestionario", "cuestionarios");
+  const porDia = (is, n) => enColumnas(Array.from({ length: n }, (_, k) => { const d = inicioDia(n - 1 - k); const valor = entre(is, d, inicioDia(n - 2 - k)).length; return { etiqueta: d.getDate(), valor, detalle: `${fecha(d)}: ${nCuestionarios(valor)}` }; }));
+  const porSemana = (is, n) => enColumnas(Array.from({ length: n }, (_, k) => { const d = inicioDia((n - k) * 7 - 1); const valor = entre(is, d, inicioDia((n - k - 1) * 7 - 1)).length; return { etiqueta: fechaCorta(d), valor, detalle: `Semana desde el ${fecha(d)}: ${nCuestionarios(valor)}` }; }));
+
+  const inicial = (nombre) => `<span class="inicial" aria-hidden="true">${esc([...String(nombre).trim()][0]?.toUpperCase() || "?")}</span>`;
+  const indicadores = (l) => `<dl class="indicadores">${l.map(([t, n, nota]) => `<div><dt>${esc(t)}</dt><dd>${esc(n)}</dd><dd class="nota">${esc(nota)}</dd></div>`).join("")}</dl>`;
+  // Suma 30 días al vencimiento; si ya venció, cuenta desde hoy
+  const sumar30 = (u) => { const d = new Date(Math.max(new Date(), u.vence ? new Date(u.vence) : 0)); d.setDate(d.getDate() + 30); return deInput(aInput(d)); };
+
+  // Cuenta Demo de un toque, que vence sola a los 2 días. Solo reconoce las que creó este botón (nombre, correo y número
+  // deben coincidir) y solo borra las que ya vencieron, para no quitarle el acceso a quien aún la usa.
+  const DIAS_DEMO = 2;
+  const numeroDemo = (u) => { const n = /^Demo automática (\d+)$/.exec(u.nombre)?.[1]; return n && u.tipo !== "completa" && u.correo === `demo${n}@gmail.com` ? +n : 0; };
+  async function nuevaDemo() {
+    const us = await api().usuarios();
+    const vencidas = us.filter((u) => numeroDemo(u) && u.estado === "vencida");
+    let n = Math.max(0, ...us.map(numeroDemo)) + 1;
+    while (us.some((u) => u.correo === `demo${n}@gmail.com`)) n += 1;
+    const correo = `demo${n}@gmail.com`, contrasena = "Demo" + (1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
+    await api().crearUsuario({ nombre: `Demo automática ${n}`, correo, contrasena, tipo: "demo", permanente: false, vence: new Date(Date.now() + DIAS_DEMO * 864e5).toISOString(), laminas: false });
+    let sinBorrar = false; // La nueva ya sirve aunque falle el borrado; se reintenta la próxima vez
+    for (const u of vencidas) try { await api().eliminarUsuario(u.id); } catch { sinBorrar = true; }
+    return { sinBorrar, texto: `Página: ${location.origin}${location.pathname}\nCorreo: ${correo}\nContraseña: ${contrasena}` };
+  }
+  // El permiso para copiar se pide al tocar el botón; el texto llega cuando la cuenta está lista
+  async function copiar(promesa) {
+    try { await navigator.clipboard.write([new ClipboardItem({ "text/plain": promesa.then((t) => new Blob([t], { type: "text/plain" })) })]); return true; } catch { return false; }
+  }
+  async function demo(boton) {
+    boton.disabled = true; boton.textContent = "Creando…";
+    const cuenta = nuevaDemo(); const copiada = copiar(cuenta.then((x) => x.texto));
+    try {
+      const { texto, sinBorrar } = await cuenta; const lista = await copiada;
+      await App.repintar();
+      if (lista) aviso(sinBorrar ? "Cuenta Demo copiada. Una vencida no se pudo borrar" : `Cuenta Demo copiada. Vence en ${DIAS_DEMO} días`);
+      else dialogo({ titulo: "Cuenta Demo lista", aceptar: "Copiar", cuerpo: `<textarea name="texto" readonly rows="4" aria-label="Datos de la cuenta Demo">${esc(texto)}</textarea>${sinBorrar ? "<p>Una cuenta Demo vencida no se pudo borrar.</p>" : ""}`,
+        alGuardar: async (f) => { f.texto.select(); if (!(await copiar(Promise.resolve(texto)))) throw new Error("No se pudo copiar. Selecciona el texto y cópialo."); aviso("Cuenta Demo copiada"); } });
+    } catch (x) { aviso(x.message); boton.disabled = false; boton.textContent = "Demo"; }
+  }
+
+  // Lo que conviene revisar hoy: cuentas por vencer, estudiantes que dejaron de entrar y promedios bajos
+  function pendientes(us, is) {
+    const mes = entre(is, inicioDia(29));
+    const vigentes = us.filter((u) => u.estado === "activa" && !numeroDemo(u));
+    const sinEntrar = (u) => (u.ultima ? -dias(u.ultima) : null);
+    const avisos = [
+      ...porVencer(us.filter((u) => !numeroDemo(u))).map((u) => ({ u, texto: vigencia(u), renovar: true })),
+      ...vigentes.filter((u) => sinEntrar(u) >= 7).sort((a, b) => sinEntrar(b) - sinEntrar(a)).map((u) => ({ u, texto: `Lleva ${sinEntrar(u)} días sin entrar` })),
+      ...vigentes.filter((u) => !u.ultima).map((u) => ({ u, texto: "Nunca ha entrado" })),
+      ...vigentes.map((u) => ({ u, is: mes.filter((i) => i.usuarioId === u.id) })).filter((x) => x.is.length >= 3 && promedio(x.is) < 60).map((x) => ({ u: x.u, texto: `Va en ${promedio(x.is)}% de aciertos este mes` })),
+    ];
+    return [...new Set(avisos.map((x) => x.u))].map((u) => { const l = avisos.filter((x) => x.u === u); return { u, texto: l.map((x) => x.texto).join(". "), renovar: l.some((x) => x.renovar) }; });
+  }
 
   v["admin"] = async () => {
-    const [e, us] = await Promise.all([api().estadisticasGenerales(), api().usuarios()]);
-    const pv = porVencer(us);
-    return { titulo: "Dashboard", html: titulo("Dashboard", "", '<a class="boton" href="#/admin/usuarios/nuevo">Crear cuenta</a>')
-      + cifras([["Cuentas activas", `${e.activas} de ${e.usuarios}`], ["Preguntas", e.preguntas], ["Cuestionarios", e.intentos], ["Aciertos", e.intentos ? e.promedio + "%" : "Sin datos"]])
-      + `<section><h2>Vencidas o por vencer en 30 días</h2>${pv.length ? tabla(["Cuenta", "Tipo", "Vencimiento"], pv.map((u) => [persona(u), tipo(u.tipo), `<span>${vigencia(u)}<small>${fecha(u.vence)}</small></span>`])) + '<p><a class="enlace" href="#/admin/vencimientos">Gestionar vencimientos</a></p>' : vacio("Ninguna cuenta vence pronto.")}</section>
-      <section><h2>Actividad reciente</h2>${e.recientes.length ? tabla(["Estudiante", "Unidad", "Fecha", "Resultado"], e.recientes.map((i) => [esc(i.usuario), esc(i.unidad), fecha(i.fecha), i.porcentaje + "%"])) : vacio("Todavía no hay cuestionarios terminados.")}</section>` };
+    const [d, yo] = await Promise.all([api().tablero(), api().sesion()]);
+    const { usuarios: us, intentos: is } = d;
+    const semana = entre(is, inicioDia(6)), anterior = entre(is, inicioDia(13), inicioDia(6));
+    const activas = us.filter((u) => u.estado === "activa").length;
+    const estudiando = new Set(semana.map((i) => i.usuarioId)).size;
+    const enLinea = us.filter((u) => u.enLinea);
+    const cambio = semana.length - anterior.length;
+    const nombres = new Map(us.map((u) => [u.id, u.nombre]));
+    const p = pendientes(us, is), malas = dificiles(is).slice(0, 5);
+    return { titulo: "Inicio", html: titulo(yo?.nombre && yo.nombre !== yo.correo?.split("@")[0] ? `Hola, ${yo.nombre.split(" ")[0]}` : "Hola", "Así va MedHub esta semana.", '<div class="acciones"><button class="boton sutil" data-demo title="Crea una cuenta Demo que vence en 2 días y copia sus datos">Demo</button><a class="boton" href="#/admin/usuarios/nuevo">Crear cuenta</a></div>')
+      + indicadores([
+        ["En línea ahora", enLinea.length, enLinea.length ? enLinea.slice(0, 2).map((u) => u.nombre.split(" ")[0]).join(", ") + (enLinea.length > 2 ? ` y ${enLinea.length - 2} más` : "") : "Nadie por ahora"],
+        ["Estudiaron esta semana", estudiando, `de ${plural(activas, "cuenta activa", "cuentas activas")}`],
+        ["Cuestionarios", semana.length, cambio === 0 ? "Igual que la semana pasada" : `${Math.abs(cambio)} ${cambio > 0 ? "más" : "menos"} que la semana pasada`],
+        ["Aciertos", porcentaje(semana), is.length ? `${porcentaje(is)} desde el inicio` : "Sin datos todavía"]])
+      + `<section><div class="encabezado"><h2>Para revisar</h2></div>${p.length ? `<ul class="lista atender">${p.slice(0, 6).map((x) => `<li><div class="fila">${inicial(x.u.nombre)}<span><a class="enlace" href="#/admin/progreso/${esc(x.u.id)}">${esc(x.u.nombre)}</a><small>${esc(x.texto)}</small></span>${x.renovar ? `<button class="boton sutil" data-mas="${esc(x.u.id)}" aria-label="Sumar 30 días a ${esc(x.u.nombre)}">+30 días</button>` : ""}</div></li>`).join("")}</ul>${p.length > 6 ? `<p class="nota pie-lista">Y ${p.length - 6} más en <a class="enlace" href="#/admin/progreso">Progreso</a> y <a class="enlace" href="#/admin/vencimientos">Vencimientos</a>.</p>` : ""}` : '<p class="nota">Todo en orden: ninguna cuenta vence pronto y todos han entrado en los últimos días.</p>'}</section>
+      <div class="dos"><section><div class="encabezado"><h2>Últimos 14 días</h2><small>Cuestionarios terminados</small></div>${porDia(is, 14)}</section>
+      <section><div class="encabezado"><h2>Donde más fallan</h2><a class="enlace" href="#/admin/estadisticas">Ver todo</a></div>${malas.length ? barras(malas) : '<p class="nota">Aparecerá cuando terminen cuestionarios.</p>'}</section></div>
+      <section><div class="encabezado"><h2>Lo más reciente</h2><a class="enlace" href="#/admin/progreso">Ver progreso</a></div>${is.length ? `<ul class="lista">${is.slice(0, 6).map((i) => `<li><a class="fila" href="#/admin/resultados/${esc(i.id)}">${inicial(nombres.get(i.usuarioId) || "?")}<span><strong>${esc(nombres.get(i.usuarioId) || "Cuenta")}</strong><small>${esc(i.unidad)}, ${esc(i.capitulo)}</small></span><span class="marca-dato"><b>${i.porcentaje}%</b><small>${hace(i.fecha)}</small></span>${icono("flecha")}</a></li>`).join("")}</ul>` : '<p class="nota">Todavía no hay cuestionarios terminados.</p>'}</section>`,
+      montar(raiz) {
+        raiz.querySelector("[data-demo]").onclick = (e) => demo(e.currentTarget);
+        raiz.querySelectorAll("[data-mas]").forEach((b) => { b.onclick = async () => {
+          b.disabled = true;
+          const u = us.find((x) => x.id === b.dataset.mas); const hasta = sumar30(u);
+          let mensaje = `${u.nombre}: vence el ${fecha(hasta)}`;
+          try { await api().cambiarVencimiento(u.id, hasta); } catch (x) { mensaje = x.message; }
+          await App.repintar(); aviso(mensaje);
+        }; });
+      } };
   };
 
-  const acciones = (u) => `<div class="acciones de-cuenta"><a class="enlace" href="#/admin/progreso/${esc(u.id)}" aria-label="Ver el progreso de ${esc(u.nombre)}">Ver progreso</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}" aria-label="Editar ${esc(u.nombre)}">Editar</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}/permisos" aria-label="Permisos de ${esc(u.nombre)}">Permisos (${u.permisos.length})</a><button class="enlace" data-reiniciar="${esc(u.id)}" aria-label="Reiniciar progreso de ${esc(u.nombre)}">Reiniciar progreso</button><button class="enlace" data-eliminar="${esc(u.id)}" aria-label="Eliminar ${esc(u.nombre)}">Eliminar</button></div>`;
+  const acciones = (u) => `<div class="acciones de-cuenta"><a class="enlace" href="#/admin/progreso/${esc(u.id)}" aria-label="Ver el progreso de ${esc(u.nombre)}">Ver progreso</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}" aria-label="Editar ${esc(u.nombre)}">Editar</a><a class="enlace" href="#/admin/usuarios/${esc(u.id)}/permisos" aria-label="Permisos de ${esc(u.nombre)}">Permisos (${u.permisos.length})</a><button class="enlace aparte" data-reiniciar="${esc(u.id)}" aria-label="Reiniciar progreso de ${esc(u.nombre)}">Reiniciar progreso</button><button class="enlace" data-eliminar="${esc(u.id)}" aria-label="Eliminar ${esc(u.nombre)}">Eliminar</button></div>`;
   const reiniciarProgreso = (u) => dialogo({ titulo: "¿Reiniciar el progreso?", aceptar: "Reiniciar progreso",
     cuerpo: `<p><strong>${esc(u.nombre)}</strong><br>${esc(u.correo)}</p><p>Se borrarán su historial, sus resultados y sus estadísticas, y empezará desde cero. No se puede deshacer.</p><p style="color:var(--suave)">La cuenta, su contraseña y sus permisos no cambian.</p>`,
     alGuardar: async () => { await api().reiniciarProgreso(u.id); aviso(`Progreso de ${u.nombre} reiniciado`); } });
@@ -57,8 +141,9 @@
         const pintar = () => {
           const t = f.texto.value.trim().toLowerCase();
           const r = us.filter((u) => (!t || `${u.nombre} ${u.correo}`.toLowerCase().includes(t)) && (!f.tipo.value || u.tipo === f.tipo.value) && (!f.estado.value || u.estado === f.estado.value));
-          raiz.querySelector("[data-lista]").innerHTML = r.length ? tabla(["Cuenta", "Tipo", "Estado", "Vencimiento", "Materias", "Imágenes"], r.map((u) => [persona(u) + visita(u) + acciones(u), tipo(u.tipo), estado(u.estado), u.tipo ? fecha(u.vence) : "Sin licencia", casillasMateria(u, ms),
-            `<label class="marcar"><input type="checkbox" data-laminas="${esc(u.id)}" aria-label="${esc(u.nombre)} puede ver las imágenes" ${u.laminas ? "checked" : ""}><span>${u.laminas ? "Sí" : "No"}</span></label>`])) : vacio(us.length ? "Ninguna cuenta coincide con la búsqueda." : "Todavía no hay cuentas de estudiantes.");
+          raiz.querySelector("[data-lista]").innerHTML = r.length ? `<ul class="cuentas">${r.map((u) => `<li><div class="quien">${inicial(u.nombre)}<div>${persona(u)}${visita(u)}</div></div>
+            <dl><div><dt>Estado</dt><dd>${estado(u.estado)}</dd></div><div><dt>Cuenta</dt><dd>${tipo(u.tipo)}</dd></div><div><dt>Vencimiento</dt><dd>${u.tipo ? fecha(u.vence) : "Sin licencia"}</dd></div></dl>
+            <div class="puede-ver"><small>Puede ver</small>${casillasMateria(u, ms)}<label class="marcar"><input type="checkbox" data-laminas="${esc(u.id)}" aria-label="${esc(u.nombre)} puede ver las imágenes" ${u.laminas ? "checked" : ""}><span>Imágenes del libro</span></label></div>${acciones(u)}</li>`).join("")}</ul>` : vacio(us.length ? "Ninguna cuenta coincide con la búsqueda." : "Todavía no hay cuentas de estudiantes.");
         };
         const lista = raiz.querySelector("[data-lista]");
         lista.onchange = async (e) => {
@@ -107,24 +192,53 @@
 
   const aciertos = (x) => (x.intentos ? x.promedio + "%" : "–");
 
+  // Archivo que abre Excel. Un texto que empieza como fórmula se guarda como texto.
+  const celda = (x) => { const t = String(x ?? ""); return `"${(/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; };
+  const aCsv = (filas) => "\ufeff" + filas.map((f) => f.map(celda).join(",")).join("\r\n");
+  function descargar(nombre, filas) {
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([aCsv(filas)], { type: "text/csv;charset=utf-8" })), download: nombre });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
   v["admin/progreso"] = async () => {
     const us = await api().progresos();
-    return { titulo: "Progreso", html: titulo("Progreso", "Elige una cuenta para ver todo lo que ha hecho.")
-      + (us.length ? tabla(["Cuenta", "Unidades practicadas", "Cuestionarios", "Aciertos", "Última actividad"], us.map((u) => [
-        `<span><a class="enlace" href="#/admin/progreso/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`,
-        `<span class="con-medidor">${u.practicadas} de ${u.unidades}${medidor(u.practicadas, u.unidades)}</span>`,
-        `<span>${u.intentos}${u.aMedias ? `<small>${plural(u.aMedias, "pregunta", "preguntas")} a medias</small>` : ""}</span>`, aciertos(u), hace(u.ultima)])) : vacio("Todavía no hay cuentas de estudiantes.")) };
+    const ordenes = { reciente: () => 0, nombre: (a, b) => a.nombre.localeCompare(b.nombre, "es"), mejor: (a, b) => (b.intentos ? b.promedio : -1) - (a.intentos ? a.promedio : -1), menor: (a, b) => (a.intentos ? a.promedio : 101) - (b.intentos ? b.promedio : 101), avance: (a, b) => b.practicadas - a.practicadas };
+    return { titulo: "Progreso", html: titulo("Progreso", "Elige una cuenta para ver todo lo que ha hecho.", us.length ? '<button class="boton sutil" data-descargar>Descargar para Excel</button>' : "")
+      + (us.length ? `<div class="filtros de-dos"><input type="search" data-buscar aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo">
+        <select data-orden aria-label="Ordenar"><option value="reciente">Actividad más reciente</option><option value="avance">Más unidades practicadas</option><option value="mejor">Mejor promedio</option><option value="menor">Promedio más bajo</option><option value="nombre">Nombre</option></select></div><div data-lista></div>` : vacio("Todavía no hay cuentas de estudiantes.")),
+      montar(raiz) {
+        const b = raiz.querySelector("[data-buscar]"), o = raiz.querySelector("[data-orden]");
+        if (!b) return;
+        const pintar = () => {
+          const t = b.value.trim().toLowerCase();
+          const r = us.filter((u) => `${u.nombre} ${u.correo}`.toLowerCase().includes(t)).sort(ordenes[o.value]);
+          raiz.querySelector("[data-lista]").innerHTML = r.length ? tabla(["Cuenta", "Unidades practicadas", "Cuestionarios", "Aciertos", "Última actividad"], r.map((u) => [
+            `<span class="con-inicial">${inicial(u.nombre)}<span><a class="enlace" href="#/admin/progreso/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span></span>`,
+            `<span class="con-medidor">${u.practicadas} de ${u.unidades}${medidor(u.practicadas, u.unidades)}</span>`,
+            `<span>${u.intentos}${u.aMedias ? `<small>${plural(u.aMedias, "pregunta", "preguntas")} a medias</small>` : ""}</span>`, aciertos(u), hace(u.ultima)])) : vacio("Ninguna cuenta coincide con la búsqueda.");
+        };
+        b.oninput = pintar; o.onchange = pintar; pintar();
+        raiz.querySelector("[data-descargar]").onclick = () => descargar(`medhub-progreso-${aInput(new Date())}.csv`, [["Nombre", "Correo", "Tipo", "Vencimiento", "Unidades practicadas", "Unidades disponibles", "Cuestionarios", "Preguntas respondidas", "Aciertos (%)", "Última actividad"],
+          ...us.map((u) => [u.nombre, u.correo, tipo(u.tipo), u.tipo ? fecha(u.vence) : "Sin licencia", u.practicadas, u.unidades, u.intentos, u.respondidas, u.intentos ? u.promedio : "", u.ultima ? fecha(u.ultima) : "Nunca"])]);
+      } };
   };
 
   const filaProgreso = (x) => `<li><div class="fila"><span><strong>${esc(x.nombre)}</strong><small>${x.intentos ? `${plural(x.intentos, "cuestionario", "cuestionarios")}. Último: ${x.ultimo.porcentaje}%, ${fecha(x.ultimo.fecha)}` : "Sin practicar"}${x.incluida ? "" : ". Ya no está incluida en su cuenta"}</small></span>${x.intentos ? `<span>Mejor: ${x.mejor}%</span><a class="enlace" href="#/admin/resultados/${esc(x.ultimo.id)}" aria-label="Revisar el último cuestionario de ${esc(x.nombre)}">Revisar</a>` : ""}</div></li>`;
 
   v["admin/progreso/:id"] = async (p) => {
-    const d = await api().progreso(p.id);
+    const [d, t] = await Promise.all([api().progreso(p.id), api().tablero()]);
     const u = d.cuenta;
+    const general = promedio(t.intentos);
+    const conDatos = d.capitulos.filter((c) => c.intentos).sort((a, b) => a.promedio - b.promedio);
+    const mitad = Math.min(3, Math.floor(conDatos.length / 2));
+    const lista = (cs) => `<ul class="lista">${cs.map((c) => `<li><div class="fila"><span>${esc(c.nombre)}</span><b>${c.promedio}%</b></div></li>`).join("")}</ul>`;
     const medias = d.capitulos.flatMap((c) => c.unidades.filter((x) => x.aMedias.length).map((x) => ({ ...x, capitulo: c.nombre })));
     return { titulo: `Progreso de ${u.nombre}`, html: migas([["Progreso", "#/admin/progreso"]])
       + titulo(u.nombre, `Cuenta ${tipo(u.tipo)}. ${d.ultimoAcceso ? `Último acceso: ${hace(d.ultimoAcceso).toLowerCase()}` : "Nunca ha entrado"}.`, `<a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}">Editar cuenta</a>`)
       + cifras([["Unidades practicadas", `${d.practicadas} de ${d.unidades}`], ["Cuestionarios", d.intentos], ["Preguntas", d.respondidas], ["Aciertos", aciertos(d)]])
+      + (d.intentos && t.usuarios.length > 1 ? `<p class="nota comparado">${d.promedio === general ? `Va igual que el promedio de todos (${general}%).` : `Va ${plural(Math.abs(d.promedio - general), "punto", "puntos")} ${d.promedio > general ? "arriba" : "abajo"} del promedio de todos (${general}%).`}</p>` : "")
+      + (mitad ? `<div class="dos"><section><h2>Le cuesta más</h2>${lista(conDatos.slice(0, mitad))}</section><section><h2>Va mejor en</h2>${lista(conDatos.slice(-mitad).reverse())}</section></div>` : "")
       + (d.evolucion.length > 1 ? `<section><h2>Últimos cuestionarios</h2>${columnas(d.evolucion.map((i) => ({ etiqueta: fechaCorta(i.fecha), valor: i.porcentaje, texto: i.porcentaje + "%", detalle: `${i.unidad}, ${fecha(i.fecha)}: ${i.aciertos} de ${i.total}` })), 100)}</section>` : "")
       + (medias.length ? `<section><h2>Contestadas sin terminar</h2><p class="nota">Preguntas que ya respondió en cuestionarios que no ha terminado. Aún no cuentan en sus resultados.</p>${medias.map((x) => plegable(`medias/${u.id}/${x.id}`, x.nombre, `${esc(x.capitulo)}, ${plural(x.aMedias.length, "pregunta", "preguntas")}`, revision(x.aMedias, "Respondió"), "tema")).join("")}</section>` : "")
       + `<section><h2>Por capítulo</h2>${d.capitulos.length ? d.capitulos.map((c) => plegable(`progreso/${u.id}/${c.id}`, c.nombre, `${c.practicadas} de ${c.unidades.length} practicadas${c.intentos ? `, ${c.promedio}% de aciertos` : ""}`, `<ul class="lista">${c.unidades.map(filaProgreso).join("")}</ul>`, "tema")).join("") : '<p class="nota">Esta cuenta no tiene contenido asignado.</p>'}</section>
@@ -265,9 +379,7 @@
         raiz.querySelectorAll("[data-id]").forEach((x) => { x.onchange = () => guardar(x.dataset.id, deInput(x.value)); });
         raiz.querySelectorAll("[data-mas]").forEach((b) => { b.onclick = () => {
           const u = us.find((x) => x.id === b.dataset.mas);
-          const d = new Date(Math.max(new Date(), u.vence ? new Date(u.vence) : 0)); // Si ya venció, cuenta desde hoy
-          d.setDate(d.getDate() + 30);
-          guardar(u.id, deInput(aInput(d)));
+          guardar(u.id, sumar30(u));
         }; });
       } };
   };
@@ -344,10 +456,38 @@
       } };
   };
 
+  const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
   v["admin/estadisticas"] = async () => {
-    const e = await api().estadisticasGenerales();
-    return { titulo: "Estadísticas generales", html: titulo("Estadísticas generales")
-      + cifras([["Aciertos", e.intentos ? e.promedio + "%" : "Sin datos"], ["Cuestionarios", e.intentos], ["Cuentas Completa", e.completas], ["Cuentas Demo", e.demo]])
-      + `<section><h2>Cuestionarios por semana</h2>${actividad(e)}</section><section><h2>Aciertos por unidad</h2><p style="color:var(--suave);margin:-8px 0 12px">Las unidades más difíciles aparecen primero.</p>${e.porUnidad.length ? barras(e.porUnidad) : vacio("Todavía no hay cuestionarios terminados.")}</section>` };
+    const [d, respuestas] = await Promise.all([api().tablero(), api().respuestasDadas()]);
+    const cuerpo = (periodo, quien) => {
+      const mio = (x) => (!quien || x.usuarioId === quien) && (!periodo || new Date(x.fecha) >= inicioDia(periodo - 1));
+      const is = d.intentos.filter(mio);
+      if (!is.length) return vacio("No hay cuestionarios terminados con estos filtros.");
+      const horas = Array.from({ length: 8 }, (_, k) => is.filter((i) => Math.floor(new Date(i.fecha).getHours() / 3) === k).length);
+      const semana = DIAS_SEMANA.map((_, k) => is.filter((i) => (new Date(i.fecha).getDay() + 6) % 7 === k).length);
+      const falladas = grupos(respuestas.filter(mio), "clave").map((g) => ({ ...g[0], veces: g.length, fallos: g.filter((x) => !x.acierto).length })).filter((x) => x.fallos).sort((a, b) => b.fallos / b.veces * Math.min(b.fallos, 3) - a.fallos / a.veces * Math.min(a.fallos, 3) || b.fallos - a.fallos).slice(0, 10);
+      const vistos = new Set(is.map((i) => i.capituloId));
+      const sinTocar = d.materias.map((m) => ({ ...m, capitulos: m.capitulos.filter((c) => c.unidades && !vistos.has(c.id)) })).filter((m) => m.capitulos.length);
+      const grupo = d.usuarios.map((u) => ({ u, is: is.filter((i) => i.usuarioId === u.id) })).sort((a, b) => b.is.length - a.is.length);
+      const malas = dificiles(is).slice(0, 10);
+      return indicadores([["Cuestionarios", is.length, `${sumar(is, "total")} preguntas`], ["Aciertos", porcentaje(is), `${sumar(is, "aciertos")} correctas`], ["Unidades distintas", new Set(is.map((i) => i.unidadId)).size, `de ${sumar(d.materias.flatMap((m) => m.capitulos), "unidades")} publicadas`],
+        quien ? ["Días con estudio", new Set(is.map((i) => new Date(i.fecha).toDateString())).size, "con al menos un cuestionario"] : ["Estudiantes", grupo.filter((x) => x.is.length).length, `de ${plural(d.usuarios.length, "cuenta", "cuentas")}`]])
+        + `<section><h2>Cuestionarios por ${periodo === 7 ? "día" : "semana"}</h2>${periodo === 7 ? porDia(is, 7) : porSemana(is, periodo === 30 ? 5 : 12)}</section>
+        <div class="dos"><section><h2>Qué días estudian</h2>${enColumnas(semana.map((valor, k) => ({ etiqueta: DIAS_SEMANA[k], valor, detalle: `${DIAS_SEMANA[k]}: ${nCuestionarios(valor)}` })))}</section>
+        <section><h2>A qué hora</h2>${enColumnas(horas.map((valor, k) => ({ etiqueta: `${k * 3} a ${k * 3 + 3}`, valor, detalle: `De ${k * 3} a ${k * 3 + 3} h: ${nCuestionarios(valor)}` })))}</section></div>
+        <section><h2>Por materia</h2>${tabla(["Materia", "Unidades practicadas", "Cuestionarios", "Aciertos"], d.materias.map((m) => { const l = is.filter((i) => i.materiaId === m.id); const n = new Set(l.map((i) => i.unidadId)).size; const t = sumar(m.capitulos, "unidades"); return [`<strong>${esc(m.nombre)}</strong>`, `<span class="con-medidor">${n} de ${t}${medidor(n, t)}</span>`, l.length, porcentaje(l)]; }))}</section>`
+        + (quien ? "" : `<section><h2>Comparación del grupo</h2>${tabla(["Estudiante", "Cuestionarios", "Preguntas", "Aciertos"], grupo.map(({ u, is: l }) => [`<span class="con-inicial">${inicial(u.nombre)}<a class="enlace" href="#/admin/progreso/${esc(u.id)}">${esc(u.nombre)}</a></span>`, l.length, sumar(l, "total"), porcentaje(l)]))}</section>`)
+        + `<section><h2>Preguntas que más fallan</h2>${falladas.length ? falladas.map((x) => plegable(`falladas/${x.clave}`, App.ui.titular(x.enunciado), `Falló ${x.fallos} de ${plural(x.veces, "vez", "veces")}`, `<p>Respuesta correcta: <strong>${esc(x.correcta)}</strong></p><p class="nota">${esc(x.unidad)}, ${esc(x.capitulo)}</p><a class="enlace" href="#/admin/preguntas/${esc(x.unidadId)}">Ver las preguntas de esta unidad</a>`, "tema")).join("") : '<p class="nota">Ninguna por ahora.</p>'}</section>
+        <section><h2>Unidades más difíciles</h2>${malas.length ? barras(malas) : '<p class="nota">Ninguna por ahora.</p>'}</section>
+        <section><h2>Capítulos sin practicar</h2>${sinTocar.length ? sinTocar.map((m) => plegable(`sin-tocar/${m.id}`, m.nombre, plural(m.capitulos.length, "capítulo", "capítulos"), `<ul class="puntos">${m.capitulos.map((c) => `<li>${esc(c.nombre)}</li>`).join("")}</ul>`, "tema")).join("") : '<p class="nota">Ya se practicaron todos.</p>'}</section>`;
+    };
+    return { titulo: "Estadísticas generales", html: titulo("Estadísticas")
+      + `<div class="filtros de-dos"><select data-quien aria-label="Estudiante"><option value="">Todos los estudiantes</option>${d.usuarios.map((u) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join("")}</select>
+        <select data-periodo aria-label="Periodo"><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="0" selected>Desde el inicio</option></select></div><div data-cuerpo></div>`,
+      montar(raiz) {
+        const q = raiz.querySelector("[data-quien]"), t = raiz.querySelector("[data-periodo]");
+        const pintar = () => { raiz.querySelector("[data-cuerpo]").innerHTML = cuerpo(+t.value, q.value); };
+        q.onchange = pintar; t.onchange = pintar; pintar();
+      } };
   };
 })();
