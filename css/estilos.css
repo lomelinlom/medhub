@@ -135,7 +135,7 @@ textarea { min-height: 88px; resize: vertical; }
 input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; accent-color: var(--vino-vivo); flex: none; }
 .formulario { display: grid; gap: 20px; max-width: 520px; }
 .marcar { display: flex; gap: 10px; align-items: center; min-height: 32px; cursor: pointer; }
-.filtros { display: grid; grid-template-columns: 1fr 180px 180px; gap: 12px; margin-bottom: 24px; }
+.filtros { display: grid; grid-template-columns: minmax(0, 1fr) 212px 212px; gap: 12px; margin-bottom: 24px; }
 dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); background: var(--panel); color: var(--texto); border: 1px solid var(--linea); border-radius: 10px; padding: 26px; }
 dialog::backdrop { background: #000a; }
 dialog form { display: grid; gap: 18px; } dialog .acciones { justify-content: flex-end; }
@@ -200,6 +200,12 @@ dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14
 .columnas b { font-weight: 500; color: var(--texto); } .columnas .area { height: 150px; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid #4a4345; margin: 4px 0 6px; }
 .columnas i { width: min(24px, 80%); background: var(--vino-vivo); border-radius: 4px 4px 0 0; }
 
+/* Avisos */
+.texto-aviso { white-space: pre-line; overflow-wrap: anywhere; max-width: 70ch; }
+.avisos { display: grid; gap: 12px; } .aviso-alumno { display: flex; justify-content: space-between; align-items: center; gap: 16px 24px; padding: 18px 22px; background: #3b1a24; border-radius: 12px; } .aviso-alumno small { color: #e3bcc6; } .aviso-alumno .boton { border-color: #8d5563; }
+.filtros.de-cuatro { grid-template-columns: repeat(3, minmax(0, 1fr)); } .filtros.de-cuatro > :first-child { grid-column: 1 / -1; }
+.cuentas dd select { width: auto; min-height: 30px; padding: 2px 6px; background: var(--fondo); }
+
 /* Administrador */
 .indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; background: var(--panel); border-radius: 12px; overflow: hidden; }
 .indicadores > div { padding: 22px 24px; } .indicadores > div + div { border-left: 1px solid var(--linea); } .indicadores > :first-child { background: #3b1a24; }
@@ -236,7 +242,8 @@ dialog.lamina-grande { width: calc(100vw - 32px); max-width: 1300px; padding: 14
   .materias { grid-template-columns: minmax(0, 1fr); } .dibujo { height: 140px; }
   .indicadores > div { padding: 16px; } .indicadores dd { font-size: 1.7rem; }
   .cuentas > li { grid-template-columns: minmax(0, 1fr); padding: 18px 18px 12px; } .cuentas dl { justify-content: space-between; gap: 12px; } .puede-ver { display: grid; gap: 2px; } .cuentas .aparte { margin-left: 0; }
-  .filtros.de-dos { grid-template-columns: minmax(0, 1fr); }
+  .filtros.de-dos { grid-template-columns: minmax(0, 1fr); } .filtros.de-cuatro { grid-template-columns: 1fr 1fr; } .filtros.de-cuatro > :last-child { grid-column: 1 / -1; }
+  .cuentas dl { flex-wrap: wrap; } .aviso-alumno { flex-direction: column; align-items: flex-start; }
   .filtros { grid-template-columns: 1fr 1fr; } .filtros > :first-child { grid-column: 1 / -1; }
   .plegable > div { padding-left: 14px; }
   .capitulo > summary { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 10px; } .capitulo > summary > .icono { grid-row: 1 / 3; } .capitulo > summary > small { grid-column: 2; text-align: left; } .capitulo > summary > .resumen-pdf { grid-area: 1 / 3 / 3 / 4; align-self: center; }
