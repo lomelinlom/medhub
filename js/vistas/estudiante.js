@@ -54,12 +54,13 @@
   }
 
   v["estudiante"] = async () => {
-    const [u, ms] = await Promise.all([api().estudianteActual(), api().materias()]);
+    const [u, ms, avisos] = await Promise.all([api().estudianteActual(), api().materias(), api().misAvisos().catch(() => [])]); // Sin avisos, la portada abre igual
     const avisoCuenta = avisoDe(u);
     const orden = [...ms].sort((a, b) => !a.publicada - !b.publicada);
     return { titulo: "Materias", html: titulo(`Hola, ${u.nombre.split(" ")[0]}`, u.tipo ? `Cuenta ${tipo(u.tipo)}. ${vigencia(u)}.` : "")
+      + App.avisosPendientes.html(avisos)
       + (avisoCuenta ? `<p class="error">${avisoCuenta}</p>` : "")
-      + (orden.length ? `<section><h2>Elige tu materia</h2><ul class="materias">${orden.map((m) => tarjetaMateria(m, avisoCuenta)).join("")}</ul></section>` : vacio("Todavía no hay materias.")) };
+      + (orden.length ? `<section><h2>Elige tu materia</h2><ul class="materias">${orden.map((m) => tarjetaMateria(m, avisoCuenta)).join("")}</ul></section>` : vacio("Todavía no hay materias.")), montar: App.avisosPendientes.montar };
   };
   v["estudiante/materias"] = v["estudiante"]; // Enlaces guardados de antes
 

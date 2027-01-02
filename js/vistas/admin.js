@@ -1,6 +1,8 @@
 (function () {
-  const { esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, pdfCompleto, conectarImagenes, conectarResumenes, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion, medidor, revision, hace, visto } = App.ui;
+  const { semestres, nombreSemestre, esc, icono, fecha, fechaCorta, aInput, deInput, dias, vigencia, plural, titulo, migas, cifras, vacio, estado, tipo, tabla, barras, columnas, aviso, dialogo, campo, plegable, porTema, pdfCompleto, conectarImagenes, conectarResumenes, botonesPlegar, conectarPlegar, cantidad, marcaClinica, explicacion, medidor, revision, hace, visto } = App.ui;
   const api = () => App.servicios;
+  const delSemestre = (u, valor) => valor === "" || (u.semestre || 0) === +valor; // "0" = sin semestre
+  const TODOS_SEMESTRES = () => `<option value="">Todos los semestres</option>${semestres()}<option value="0">Sin semestre</option>`;
   const v = App.vistas;
   const persona = (u) => `<span><a class="enlace" href="#/admin/usuarios/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span>`;
   const porVencer = (us) => us.filter((u) => u.activa && u.vence && dias(u.vence) <= 30).sort((a, b) => new Date(a.vence) - new Date(b.vence));
@@ -133,21 +135,30 @@
     const total = () => { const n = us.filter(enLinea).length; return n ? `${n} en línea ahora` : "Nadie en línea ahora"; };
     const ms = contenido.filter((m) => m.publicada);
     return { titulo: "Usuarios", html: titulo("Usuarios", "Solo el administrador crea cuentas.", '<a class="boton" href="#/admin/usuarios/nuevo">Crear cuenta</a>')
-      + `<p class="visita ${us.some(enLinea) ? "en-linea" : ""}" data-en-linea>${total()}</p><div class="filtros"><input type="search" data-f="texto" aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo">
+      + `<p class="visita ${us.some(enLinea) ? "en-linea" : ""}" data-en-linea>${total()}</p><div class="filtros de-cuatro"><input type="search" data-f="texto" aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo">
         <select data-f="tipo" aria-label="Tipo"><option value="">Todos los tipos</option><option value="demo">Demo</option><option value="completa">Completa</option></select>
-        <select data-f="estado" aria-label="Estado"><option value="">Todos los estados</option><option value="activa">Activa</option><option value="vencida">Vencida</option><option value="suspendida">Suspendida</option><option value="sin-licencia">Sin licencia</option></select></div><div data-lista></div>`,
+        <select data-f="estado" aria-label="Estado"><option value="">Todos los estados</option><option value="activa">Activa</option><option value="vencida">Vencida</option><option value="suspendida">Suspendida</option><option value="sin-licencia">Sin licencia</option></select>
+        <select data-f="semestre" aria-label="Semestre">${TODOS_SEMESTRES()}</select></div><div data-lista></div>`,
       montar(raiz) {
         const f = Object.fromEntries([...raiz.querySelectorAll("[data-f]")].map((x) => [x.dataset.f, x]));
         const pintar = () => {
           const t = f.texto.value.trim().toLowerCase();
-          const r = us.filter((u) => (!t || `${u.nombre} ${u.correo}`.toLowerCase().includes(t)) && (!f.tipo.value || u.tipo === f.tipo.value) && (!f.estado.value || u.estado === f.estado.value));
+          const r = us.filter((u) => (!t || `${u.nombre} ${u.correo}`.toLowerCase().includes(t)) && (!f.tipo.value || u.tipo === f.tipo.value) && (!f.estado.value || u.estado === f.estado.value) && delSemestre(u, f.semestre.value));
           raiz.querySelector("[data-lista]").innerHTML = r.length ? `<ul class="cuentas">${r.map((u) => `<li><div class="quien">${inicial(u.nombre)}<div>${persona(u)}${visita(u)}</div></div>
-            <dl><div><dt>Estado</dt><dd>${estado(u.estado)}</dd></div><div><dt>Cuenta</dt><dd>${tipo(u.tipo)}</dd></div><div><dt>Vencimiento</dt><dd>${u.tipo ? fecha(u.vence) : "Sin licencia"}</dd></div></dl>
+            <dl><div><dt>Estado</dt><dd>${estado(u.estado)}</dd></div><div><dt>Cuenta</dt><dd>${tipo(u.tipo)}</dd></div><div><dt>Vencimiento</dt><dd>${u.tipo ? fecha(u.vence) : "Sin licencia"}</dd></div><div><dt>Semestre</dt><dd><select data-semestre="${esc(u.id)}" aria-label="Semestre de ${esc(u.nombre)}"><option value="">–</option>${Array.from({ length: 12 }, (_, k) => `<option value="${k + 1}" ${u.semestre === k + 1 ? "selected" : ""}>${k + 1}.º</option>`).join("")}</select></dd></div></dl>
             <div class="puede-ver"><small>Puede ver</small>${casillasMateria(u, ms)}<label class="marcar"><input type="checkbox" data-laminas="${esc(u.id)}" aria-label="${esc(u.nombre)} puede ver las imágenes" ${u.laminas ? "checked" : ""}><span>Imágenes del libro</span></label></div>${acciones(u)}</li>`).join("")}</ul>` : vacio(us.length ? "Ninguna cuenta coincide con la búsqueda." : "Todavía no hay cuentas de estudiantes.");
         };
         const lista = raiz.querySelector("[data-lista]");
         lista.onchange = async (e) => {
           const c = e.target;
+          if (c.dataset.semestre) {
+            const q = us.find((x) => x.id === c.dataset.semestre); const nuevo = +c.value || null;
+            c.disabled = true;
+            try { await api().guardarSemestre(q.id, nuevo); q.semestre = nuevo; aviso(`${q.nombre}: ${nombreSemestre(nuevo).toLowerCase()}`); } catch (x) { aviso(x.message); }
+            pintar();
+            lista.querySelector(`[data-semestre="${CSS.escape(q.id)}"]`)?.focus({ preventScroll: true });
+            return;
+          }
           if (c.dataset.materia) {
             const q = us.find((x) => x.id === c.dataset.cuenta); const m = ms.find((x) => x.id === c.dataset.materia); const abrir = c.checked;
             c.disabled = true;
@@ -205,22 +216,23 @@
     const us = await api().progresos();
     const ordenes = { reciente: () => 0, nombre: (a, b) => a.nombre.localeCompare(b.nombre, "es"), mejor: (a, b) => (b.intentos ? b.promedio : -1) - (a.intentos ? a.promedio : -1), menor: (a, b) => (a.intentos ? a.promedio : 101) - (b.intentos ? b.promedio : 101), avance: (a, b) => b.practicadas - a.practicadas };
     return { titulo: "Progreso", html: titulo("Progreso", "Elige una cuenta para ver todo lo que ha hecho.", us.length ? '<button class="boton sutil" data-descargar>Descargar para Excel</button>' : "")
-      + (us.length ? `<div class="filtros de-dos"><input type="search" data-buscar aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo">
+      + (us.length ? `<div class="filtros"><input type="search" data-buscar aria-label="Buscar por nombre o correo" placeholder="Buscar por nombre o correo">
+        <select data-semestre aria-label="Semestre">${TODOS_SEMESTRES()}</select>
         <select data-orden aria-label="Ordenar"><option value="reciente">Actividad más reciente</option><option value="avance">Más unidades practicadas</option><option value="mejor">Mejor promedio</option><option value="menor">Promedio más bajo</option><option value="nombre">Nombre</option></select></div><div data-lista></div>` : vacio("Todavía no hay cuentas de estudiantes.")),
       montar(raiz) {
-        const b = raiz.querySelector("[data-buscar]"), o = raiz.querySelector("[data-orden]");
+        const b = raiz.querySelector("[data-buscar]"), o = raiz.querySelector("[data-orden]"), s = raiz.querySelector("[data-semestre]");
         if (!b) return;
         const pintar = () => {
           const t = b.value.trim().toLowerCase();
-          const r = us.filter((u) => `${u.nombre} ${u.correo}`.toLowerCase().includes(t)).sort(ordenes[o.value]);
+          const r = us.filter((u) => `${u.nombre} ${u.correo}`.toLowerCase().includes(t) && delSemestre(u, s.value)).sort(ordenes[o.value]);
           raiz.querySelector("[data-lista]").innerHTML = r.length ? tabla(["Cuenta", "Unidades practicadas", "Cuestionarios", "Aciertos", "Última actividad"], r.map((u) => [
-            `<span class="con-inicial">${inicial(u.nombre)}<span><a class="enlace" href="#/admin/progreso/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small></span></span>`,
+            `<span class="con-inicial">${inicial(u.nombre)}<span><a class="enlace" href="#/admin/progreso/${esc(u.id)}">${esc(u.nombre)}</a><small>${esc(u.correo)}</small>${u.semestre ? `<small>${nombreSemestre(u.semestre)}</small>` : ""}</span></span>`,
             `<span class="con-medidor">${u.practicadas} de ${u.unidades}${medidor(u.practicadas, u.unidades)}</span>`,
             `<span>${u.intentos}${u.aMedias ? `<small>${plural(u.aMedias, "pregunta", "preguntas")} a medias</small>` : ""}</span>`, aciertos(u), hace(u.ultima)])) : vacio("Ninguna cuenta coincide con la búsqueda.");
         };
-        b.oninput = pintar; o.onchange = pintar; pintar();
-        raiz.querySelector("[data-descargar]").onclick = () => descargar(`medhub-progreso-${aInput(new Date())}.csv`, [["Nombre", "Correo", "Tipo", "Vencimiento", "Unidades practicadas", "Unidades disponibles", "Cuestionarios", "Preguntas respondidas", "Aciertos (%)", "Última actividad"],
-          ...us.map((u) => [u.nombre, u.correo, tipo(u.tipo), u.tipo ? fecha(u.vence) : "Sin licencia", u.practicadas, u.unidades, u.intentos, u.respondidas, u.intentos ? u.promedio : "", u.ultima ? fecha(u.ultima) : "Nunca"])]);
+        b.oninput = pintar; o.onchange = pintar; s.onchange = pintar; pintar();
+        raiz.querySelector("[data-descargar]").onclick = () => descargar(`medhub-progreso-${aInput(new Date())}.csv`, [["Nombre", "Correo", "Semestre", "Tipo", "Vencimiento", "Unidades practicadas", "Unidades disponibles", "Cuestionarios", "Preguntas respondidas", "Aciertos (%)", "Última actividad"],
+          ...us.map((u) => [u.nombre, u.correo, u.semestre || "", tipo(u.tipo), u.tipo ? fecha(u.vence) : "Sin licencia", u.practicadas, u.unidades, u.intentos, u.respondidas, u.intentos ? u.promedio : "", u.ultima ? fecha(u.ultima) : "Nunca"])]);
       } };
   };
 
@@ -235,7 +247,7 @@
     const lista = (cs) => `<ul class="lista">${cs.map((c) => `<li><div class="fila"><span>${esc(c.nombre)}</span><b>${c.promedio}%</b></div></li>`).join("")}</ul>`;
     const medias = d.capitulos.flatMap((c) => c.unidades.filter((x) => x.aMedias.length).map((x) => ({ ...x, capitulo: c.nombre })));
     return { titulo: `Progreso de ${u.nombre}`, html: migas([["Progreso", "#/admin/progreso"]])
-      + titulo(u.nombre, `Cuenta ${tipo(u.tipo)}. ${d.ultimoAcceso ? `Último acceso: ${hace(d.ultimoAcceso).toLowerCase()}` : "Nunca ha entrado"}.`, `<a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}">Editar cuenta</a>`)
+      + titulo(u.nombre, `${u.semestre ? nombreSemestre(u.semestre) + ". " : ""}Cuenta ${tipo(u.tipo)}. ${d.ultimoAcceso ? `Último acceso: ${hace(d.ultimoAcceso).toLowerCase()}` : "Nunca ha entrado"}.`, `<a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}">Editar cuenta</a>`)
       + cifras([["Unidades practicadas", `${d.practicadas} de ${d.unidades}`], ["Cuestionarios", d.intentos], ["Preguntas", d.respondidas], ["Aciertos", aciertos(d)]])
       + (d.intentos && t.usuarios.length > 1 ? `<p class="nota comparado">${d.promedio === general ? `Va igual que el promedio de todos (${general}%).` : `Va ${plural(Math.abs(d.promedio - general), "punto", "puntos")} ${d.promedio > general ? "arriba" : "abajo"} del promedio de todos (${general}%).`}</p>` : "")
       + (mitad ? `<div class="dos"><section><h2>Le cuesta más</h2>${lista(conDatos.slice(0, mitad))}</section><section><h2>Va mejor en</h2>${lista(conDatos.slice(-mitad).reverse())}</section></div>` : "")
@@ -258,6 +270,7 @@
     + `<form class="formulario" novalidate autocomplete="off">${campo("Nombre", '<input name="nombre" autocomplete="off">')}${campo("Correo", '<input name="correo" type="email" autocomplete="off">')}
       ${campo("Contraseña temporal", '<input name="contrasena" autocomplete="off" autocapitalize="none" spellcheck="false">', "Al menos 8 caracteres. Anótala para dársela al estudiante: no volverá a mostrarse.")}
       ${campo("Tipo de cuenta", '<select name="tipo"><option value="demo">Demo</option><option value="completa">Completa</option></select>', AYUDA_TIPO)}
+      ${campo("Semestre", `<select name="semestre"><option value="">Sin semestre</option>${semestres()}</select>`)}
       ${campo("Vencimiento", '<input name="vence" type="date">')}
       <label class="marcar"><input type="checkbox" name="permanente">Cuenta permanente, sin vencimiento</label>
       <label class="marcar"><input type="checkbox" name="laminas">Ver las imágenes del libro al responder</label><p class="error" role="alert"></p>
@@ -270,7 +283,7 @@
         const b = f.querySelector("button");
         b.disabled = true;
         try {
-          const id = await api().crearUsuario({ nombre: f.nombre.value, correo: f.correo.value, contrasena: f.contrasena.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value), laminas: f.laminas.checked });
+          const id = await api().crearUsuario({ nombre: f.nombre.value, correo: f.correo.value, contrasena: f.contrasena.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value), laminas: f.laminas.checked, semestre: +f.semestre.value || undefined });
           location.hash = f.tipo.value === "demo" ? "#/admin/usuarios" : `#/admin/usuarios/${id}/permisos`;
           aviso("Cuenta creada");
         } catch (x) { f.querySelector(".error").textContent = x.message; b.disabled = false; }
@@ -283,6 +296,7 @@
     return { titulo: "Editar cuenta", html: migas([["Usuarios", "#/admin/usuarios"]]) + titulo(u.nombre, `${u.correo}, creada el ${fecha(u.creada)}`, `<div class="acciones"><a class="boton sutil" href="#/admin/progreso/${esc(u.id)}">Ver progreso</a><button class="boton sutil" data-contrasena>Cambiar contraseña</button><a class="boton sutil" href="#/admin/usuarios/${esc(u.id)}/permisos">Permisos</a></div>`)
       + `<form class="formulario" novalidate>${campo("Nombre", `<input name="nombre" autocomplete="off" value="${esc(u.nombre)}">`)}
         ${campo("Tipo de cuenta", `<select name="tipo"><option value="demo" ${u.tipo !== "completa" ? "selected" : ""}>Demo</option><option value="completa" ${u.tipo === "completa" ? "selected" : ""}>Completa</option></select>`, AYUDA_TIPO)}
+        ${campo("Semestre", `<select name="semestre"><option value="">Sin semestre</option>${semestres(u.semestre)}</select>`)}
         ${campo("Vencimiento", `<input name="vence" type="date" value="${aInput(u.vence)}" ${permanente ? "disabled" : ""}>`)}
         <label class="marcar"><input type="checkbox" name="permanente" ${permanente ? "checked" : ""}>Cuenta permanente, sin vencimiento</label>
         <label class="marcar"><input type="checkbox" name="activa" ${u.activa ? "checked" : ""}>Cuenta habilitada</label>
@@ -297,7 +311,7 @@
         f.onsubmit = async (e) => {
           e.preventDefault();
           try {
-            await api().guardarUsuario({ id: u.id, nombre: f.nombre.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value), activa: f.activa.checked, laminas: f.laminas.checked });
+            await api().guardarUsuario({ id: u.id, nombre: f.nombre.value, tipo: f.tipo.value, permanente: f.permanente.checked, vence: deInput(f.vence.value), activa: f.activa.checked, laminas: f.laminas.checked, semestre: +f.semestre.value || null });
             location.hash = u.permisos.length || f.tipo.value === "demo" ? "#/admin/usuarios" : `#/admin/usuarios/${u.id}/permisos`;
             aviso("Cambios guardados");
           } catch (x) { f.querySelector(".error").textContent = x.message; }
@@ -459,8 +473,9 @@
   const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
   v["admin/estadisticas"] = async () => {
     const [d, respuestas] = await Promise.all([api().tablero(), api().respuestasDadas()]);
-    const cuerpo = (periodo, quien) => {
-      const mio = (x) => (!quien || x.usuarioId === quien) && (!periodo || new Date(x.fecha) >= inicioDia(periodo - 1));
+    const cuerpo = (periodo, quien, semestre) => {
+      const cuentas = d.usuarios.filter((u) => delSemestre(u, semestre)); const incluidas = new Set(cuentas.map((u) => u.id));
+      const mio = (x) => incluidas.has(x.usuarioId) && (!quien || x.usuarioId === quien) && (!periodo || new Date(x.fecha) >= inicioDia(periodo - 1));
       const is = d.intentos.filter(mio);
       if (!is.length) return vacio("No hay cuestionarios terminados con estos filtros.");
       const horas = Array.from({ length: 8 }, (_, k) => is.filter((i) => Math.floor(new Date(i.fecha).getHours() / 3) === k).length);
@@ -468,10 +483,10 @@
       const falladas = grupos(respuestas.filter(mio), "clave").map((g) => ({ ...g[0], veces: g.length, fallos: g.filter((x) => !x.acierto).length })).filter((x) => x.fallos).sort((a, b) => b.fallos / b.veces * Math.min(b.fallos, 3) - a.fallos / a.veces * Math.min(a.fallos, 3) || b.fallos - a.fallos).slice(0, 10);
       const vistos = new Set(is.map((i) => i.capituloId));
       const sinTocar = d.materias.map((m) => ({ ...m, capitulos: m.capitulos.filter((c) => c.unidades && !vistos.has(c.id)) })).filter((m) => m.capitulos.length);
-      const grupo = d.usuarios.map((u) => ({ u, is: is.filter((i) => i.usuarioId === u.id) })).sort((a, b) => b.is.length - a.is.length);
+      const grupo = cuentas.map((u) => ({ u, is: is.filter((i) => i.usuarioId === u.id) })).sort((a, b) => b.is.length - a.is.length);
       const malas = dificiles(is).slice(0, 10);
       return indicadores([["Cuestionarios", is.length, `${sumar(is, "total")} preguntas`], ["Aciertos", porcentaje(is), `${sumar(is, "aciertos")} correctas`], ["Unidades distintas", new Set(is.map((i) => i.unidadId)).size, `de ${sumar(d.materias.flatMap((m) => m.capitulos), "unidades")} publicadas`],
-        quien ? ["Días con estudio", new Set(is.map((i) => new Date(i.fecha).toDateString())).size, "con al menos un cuestionario"] : ["Estudiantes", grupo.filter((x) => x.is.length).length, `de ${plural(d.usuarios.length, "cuenta", "cuentas")}`]])
+        quien ? ["Días con estudio", new Set(is.map((i) => new Date(i.fecha).toDateString())).size, "con al menos un cuestionario"] : ["Estudiantes", grupo.filter((x) => x.is.length).length, `de ${plural(cuentas.length, "cuenta", "cuentas")}`]])
         + `<section><h2>Cuestionarios por ${periodo === 7 ? "día" : "semana"}</h2>${periodo === 7 ? porDia(is, 7) : porSemana(is, periodo === 30 ? 5 : 12)}</section>
         <div class="dos"><section><h2>Qué días estudian</h2>${enColumnas(semana.map((valor, k) => ({ etiqueta: DIAS_SEMANA[k], valor, detalle: `${DIAS_SEMANA[k]}: ${nCuestionarios(valor)}` })))}</section>
         <section><h2>A qué hora</h2>${enColumnas(horas.map((valor, k) => ({ etiqueta: `${k * 3} a ${k * 3 + 3}`, valor, detalle: `De ${k * 3} a ${k * 3 + 3} h: ${nCuestionarios(valor)}` })))}</section></div>
@@ -482,12 +497,14 @@
         <section><h2>Capítulos sin practicar</h2>${sinTocar.length ? sinTocar.map((m) => plegable(`sin-tocar/${m.id}`, m.nombre, plural(m.capitulos.length, "capítulo", "capítulos"), `<ul class="puntos">${m.capitulos.map((c) => `<li>${esc(c.nombre)}</li>`).join("")}</ul>`, "tema")).join("") : '<p class="nota">Ya se practicaron todos.</p>'}</section>`;
     };
     return { titulo: "Estadísticas generales", html: titulo("Estadísticas")
-      + `<div class="filtros de-dos"><select data-quien aria-label="Estudiante"><option value="">Todos los estudiantes</option>${d.usuarios.map((u) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join("")}</select>
+      + `<div class="filtros"><select data-quien aria-label="Estudiante"><option value="">Todos los estudiantes</option>${d.usuarios.map((u) => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join("")}</select>
+        <select data-semestre aria-label="Semestre">${TODOS_SEMESTRES()}</select>
         <select data-periodo aria-label="Periodo"><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="0" selected>Desde el inicio</option></select></div><div data-cuerpo></div>`,
       montar(raiz) {
-        const q = raiz.querySelector("[data-quien]"), t = raiz.querySelector("[data-periodo]");
-        const pintar = () => { raiz.querySelector("[data-cuerpo]").innerHTML = cuerpo(+t.value, q.value); };
-        q.onchange = pintar; t.onchange = pintar; pintar();
+        const q = raiz.querySelector("[data-quien]"), t = raiz.querySelector("[data-periodo]"), s = raiz.querySelector("[data-semestre]");
+        const pintar = () => { raiz.querySelector("[data-cuerpo]").innerHTML = cuerpo(+t.value, q.value, s.value); };
+        s.onchange = () => { q.value = ""; pintar(); };
+        q.onchange = () => { if (q.value) s.value = ""; pintar(); }; t.onchange = pintar; pintar();
       } };
   };
 })();
