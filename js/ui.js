@@ -17,6 +17,7 @@
     si: '<path d="M4 12l5 6L20 6"/>',
     documento: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
     avance: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+    campana: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4"/>',
     mas: '<path d="M12 5v14M5 12h14"/>',
   };
   const icono = (n) => `<svg class="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${trazos[n]}</svg>`;
@@ -107,6 +108,9 @@
     alAbrir?.(form);
     d.showModal();
   }
+
+  const nombreSemestre = (n) => (n ? `${n}.º semestre` : "Sin semestre");
+  const semestres = (elegido) => Array.from({ length: 12 }, (_, k) => `<option value="${k + 1}" ${+elegido === k + 1 ? "selected" : ""}>${nombreSemestre(k + 1)}</option>`).join("");
 
   const campo = (etiqueta, control, ayuda = "") => `<label class="campo"><span>${esc(etiqueta)}</span>${control}${ayuda ? `<small>${esc(ayuda)}</small>` : ""}</label>`;
 
@@ -215,5 +219,5 @@
     };
   }
 
-  App.ui = { titular, apoyo, conectarImagenes, hace, visto, medidor, revision, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, pdfCompleto, conectarResumenes, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
+  App.ui = { semestres, nombreSemestre, titular, apoyo, conectarImagenes, hace, visto, medidor, revision, cantidad, marcaClinica, explicacion, conClinica, interruptorClinica, conectarClinica, plegable, porTema, pdfCompleto, conectarResumenes, botonesPlegar, conectarPlegar, puntos, esc, icono, fecha, fechaCorta, aInput, deInput, dias, plazo, plural, titulo, migas, cifras, vacio, estado, tipo, vigencia, tabla, barras, columnas, aviso, dialogo, campo };
 })();

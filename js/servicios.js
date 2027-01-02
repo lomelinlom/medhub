@@ -16,13 +16,13 @@
 
   const laminas = new Map(); // archivo -> dirección temporal en este navegador
 
-  const PERSONA = "select=id,nombre,correo,rol,suspendida,ve_laminas,creado_en,licencias(tipo,permanente,vence_en),permisos_acceso!permisos_acceso_usuario_id_fkey(materia_id,capitulo_id,unidad_id)";
+  const PERSONA = "select=id,nombre,correo,rol,suspendida,ve_laminas,semestre,creado_en,licencias(tipo,permanente,vence_en),permisos_acceso!permisos_acceso_usuario_id_fkey(materia_id,capitulo_id,unidad_id)";
   function persona(f) {
     const l = f.licencias;
     const vence = l?.vence_en ?? null;
     return {
       id: f.id, nombre: f.nombre || f.correo.split("@")[0], correo: f.correo, rol: f.rol, creada: f.creado_en,
-      tipo: l?.tipo ?? null, vence, activa: !f.suspendida, laminas: f.ve_laminas,
+      tipo: l?.tipo ?? null, vence, activa: !f.suspendida, laminas: f.ve_laminas, semestre: f.semestre ?? null,
       estado: f.suspendida ? "suspendida" : !l ? "sin-licencia" : vence && new Date(vence) < new Date() ? "vencida" : "activa",
       permisos: f.permisos_acceso.map((p) => (p.materia_id ? { ambito: "materia", id: p.materia_id } : p.capitulo_id ? { ambito: "capitulo", id: p.capitulo_id } : { ambito: "unidad", id: p.unidad_id })),
     };
@@ -148,7 +148,22 @@
         porCapitulo: agrupar(h, "capitulo").sort((a, b) => b.porcentaje - a.porcentaje) };
     },
 
+    // ---- Avisos ----
+    async misAvisos() {
+      const yo = db.usuario();
+      const [as, ls] = await Promise.all([db.leer("avisos?select=id,texto,creado_en&order=creado_en.desc&limit=50"), db.leer(`avisos_leidos?usuario_id=eq.${yo}&select=aviso_id`)]);
+      const vistos = new Set(ls.map((l) => l.aviso_id));
+      return as.filter((a) => !vistos.has(a.id)).map((a) => ({ id: a.id, texto: a.texto, fecha: a.creado_en }));
+    },
+    leerAviso: (id) => db.funcion("leer_aviso", { p_aviso: id }),
+
     // ---- Administrador ----
+    async avisos() {
+      return (await db.leerTodo("avisos?select=id,texto,semestre,usuario_id,creado_en,avisos_leidos(usuario_id)&order=creado_en.desc,id.asc"))
+        .map((a) => ({ id: a.id, texto: a.texto, semestre: a.semestre, usuarioId: a.usuario_id, fecha: a.creado_en, leidos: a.avisos_leidos.map((l) => l.usuario_id) }));
+    },
+    enviarAviso: (d) => db.funcion("admin_enviar_aviso", { p_texto: texto(d.texto, "Aviso"), p_semestre: d.semestre ?? null, p_usuario: d.usuarioId ?? null }),
+    borrarAviso: (id) => db.funcion("admin_borrar_aviso", { p_aviso: id }),
     async usuarios() { return (await db.leerTodo(`perfiles?rol=eq.estudiante&${PERSONA}&order=creado_en.asc,id.asc`)).map(persona); },
     // Quién está en línea y cuándo entró cada estudiante por última vez: id -> { enLinea, ultima }
     async visitas() { return new Map((await db.funcion("admin_actividad")).map((a) => [a.usuario_id, { enLinea: !!a.en_linea, ultima: a.ultimo_acceso }])); },
@@ -221,7 +236,9 @@
       if (!d.permanente && !d.vence) fallo("Elige una fecha de vencimiento o marca la cuenta como permanente.");
       await db.funcion("admin_guardar_cuenta", { p_usuario: d.id, p_nombre: nombre, p_suspendida: !d.activa, p_laminas: d.laminas ?? null });
       await guardarLicencia(d.id, d.tipo, d.permanente ? null : d.vence);
+      if (d.semestre !== undefined) await this.guardarSemestre(d.id, d.semestre);
     },
+    guardarSemestre: (id, semestre) => db.funcion("admin_guardar_semestre", { p_usuario: id, p_semestre: semestre || null }),
     async cambiarLaminas(id, ver) {
       const u = await leerPersona(id);
       await db.funcion("admin_guardar_cuenta", { p_usuario: id, p_nombre: u.nombre, p_suspendida: !u.activa, p_laminas: !!ver });

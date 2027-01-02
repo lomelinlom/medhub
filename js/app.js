@@ -7,6 +7,7 @@
     estudiante: [["Materias", "#/estudiante", "libro"],
       ["Historial", "#/estudiante/historial", "reloj"], ["Estadísticas", "#/estudiante/estadisticas", "barras"]],
     admin: [["Inicio", "#/admin", "panel"], ["Usuarios", "#/admin/usuarios", "usuarios"], ["Progreso", "#/admin/progreso", "avance"], ["Estadísticas", "#/admin/estadisticas", "barras"],
+      ["Avisos", "#/admin/avisos", "campana"],
       ["Vencimientos", "#/admin/vencimientos", "fecha"], ["Permisos", "#/admin/permisos", "llave"], ["Materias y preguntas", "#/admin/contenido", "libro"]],
   };
 
