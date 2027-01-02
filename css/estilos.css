@@ -20,7 +20,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .saltar { position: fixed; left: 12px; top: -60px; z-index: 9; background: var(--vino); padding: 8px 14px; }
 .saltar:focus { top: 12px; }
 
-.marca { font-weight: 700; text-decoration: none; color: var(--vino-claro); }
+.marca { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; color: var(--vino-claro); }
+.logo { width: 28px; height: 28px; flex: none; fill: none; stroke: currentColor; stroke-width: 8.5; stroke-linecap: round; stroke-linejoin: round; }
+.logo .h { stroke: var(--vino-vivo); }
+.entrar .marca { font-size: 1.35rem; gap: 12px; } .entrar .logo { width: 44px; height: 44px; }
 
 /* Marco */
 .con-marco { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; }
