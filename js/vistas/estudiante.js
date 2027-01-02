@@ -245,12 +245,35 @@
         : vacio("Cuando termines un cuestionario aparecerá aquí.", '<a class="boton" href="#/estudiante">Ver materias</a>')) };
   };
 
+  // Anillo con el porcentaje global de aciertos
+  const anillo = (n) => `<div class="anillo"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="lleno" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${n} 100"/></svg><p><b>${n}%</b><small>de aciertos</small></p></div>`;
+  // Línea con los últimos cuestionarios; cada punto lleva a su revisión
+  function linea(is) {
+    const x = (k) => ((k + 0.5) / is.length) * 100;
+    const mejor = is.findIndex((i) => i.porcentaje === Math.max(...is.map((j) => j.porcentaje)));
+    const pts = is.map((i, k) => `${x(k)},${100 - i.porcentaje}`).join(" ");
+    return `<div class="linea"><div class="escala" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div><div class="trazo">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${is.length > 1 ? `<polygon points="${x(0)},100 ${pts} ${x(is.length - 1)},100"/><polyline points="${pts}"/>` : ""}</svg>
+      <ol>${is.map((i, k) => `<li><a href="#/estudiante/resultados/${esc(i.id)}" style="--y:${i.porcentaje}%" class="${k === mejor || k === is.length - 1 ? "con-valor" : ""}" aria-label="${esc(`${i.unidad}, ${fecha(i.fecha)}: ${i.porcentaje}%, ${i.aciertos} de ${i.total}`)}"><i></i><b>${i.porcentaje}%</b><span class="globo"><strong>${esc(i.unidad)}</strong>${i.aciertos} de ${i.total} correctas<br>${fecha(i.fecha)}</span></a></li>`).join("")}</ol></div>
+      <p class="fechas"><span>${fechaCorta(is[0].fecha)}</span>${is.length > 1 ? `<span>${fechaCorta(is.at(-1).fecha)}</span>` : ""}</p></div>`;
+  }
+  const pctDe = (is) => Math.round((is.reduce((s, i) => s + i.aciertos, 0) / is.reduce((s, i) => s + i.total, 0)) * 100);
+  function tendencia(is) {
+    if (is.length < 5) return "";
+    const ahora = pctDe(is.slice(-3)); const d = ahora - pctDe(is.slice(0, -3));
+    return `En tus últimos 3 llevas ${ahora}%: ${d ? `${plural(Math.abs(d), "punto", "puntos")} ${d > 0 ? "más" : "menos"} que en los anteriores` : "igual que en los anteriores"}.`;
+  }
+
   v["estudiante/estadisticas"] = async () => {
     const e = await api().estadisticasPersonales();
+    if (!e.intentos) return { titulo: "Estadísticas", html: titulo("Estadísticas", "Tu rendimiento en los cuestionarios terminados.") + vacio("Termina tu primer cuestionario para ver tus estadísticas.", '<a class="boton" href="#/estudiante">Ver materias</a>') };
+    const mejor = e.porCapitulo[0];
     return { titulo: "Estadísticas", html: titulo("Estadísticas", "Tu rendimiento en los cuestionarios terminados.")
-      + (e.intentos ? cifras([["Aciertos", e.promedio + "%"], ["Preguntas", e.respondidas], ["Cuestionarios", e.intentos], ["Unidades practicadas", e.unidades]])
-        + `<section><h2>Resultado por cuestionario</h2>${columnas(e.evolucion.map((i) => ({ etiqueta: fechaCorta(i.fecha), valor: i.porcentaje, texto: i.porcentaje + "%", detalle: `${i.unidad}, ${fecha(i.fecha)}: ${i.aciertos} de ${i.total}` })), 100)}</section>
-        <section><h2>Aciertos por capítulo</h2>${barras(e.porCapitulo)}</section>`
-        : vacio("Termina tu primer cuestionario para ver tus estadísticas.", '<a class="boton" href="#/estudiante">Ver materias</a>')) };
+      + `<section class="rendimiento">${anillo(e.promedio)}<div><h2>${e.promedio >= 80 ? "Vas muy bien" : e.promedio >= 60 ? "Vas por buen camino" : "Sigue practicando"}</h2>
+          <p>${tendencia(e.evolucion) || "Cada cuestionario que terminas se suma aquí."}</p>
+          ${cifras([["Preguntas", e.respondidas], ["Cuestionarios", e.intentos], ["Subtemas", e.unidades]])}</div></section>
+        <section class="tarjeta"><div class="encabezado"><h2>${e.evolucion.length > 1 ? `Tus últimos ${e.evolucion.length} cuestionarios` : "Tu primer cuestionario"}</h2><a class="enlace" href="#/estudiante/historial">Ver historial</a></div>${linea(e.evolucion)}</section>
+        ${e.porCapitulo.length > 1 && mejor.porcentaje ? `<section class="ficha"><small>Tu capítulo más fuerte</small><b>${esc(mejor.nombre)}</b><span>${mejor.porcentaje}% de aciertos, ${mejor.aciertos} de ${mejor.total}</span></section>` : ""}
+        <section class="tarjeta"><h2>Aciertos por capítulo</h2>${barras(e.porCapitulo)}</section>` };
   };
 })();
