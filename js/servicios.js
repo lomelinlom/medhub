@@ -153,6 +153,24 @@
     // Quién está en línea y cuándo entró cada estudiante por última vez: id -> { enLinea, ultima }
     async visitas() { return new Map((await db.funcion("admin_actividad")).map((a) => [a.usuario_id, { enLinea: !!a.en_linea, ultima: a.ultimo_acceso }])); },
     usuario: leerPersona,
+    // Cuentas, materias publicadas y cuestionarios terminados, del más reciente al más antiguo. Las pantallas hacen los cálculos.
+    async tablero() {
+      const [us, vs, ms, filas] = await Promise.all([this.usuarios(), this.visitas(), db.leer(`materias?${CATALOGO}`),
+        db.leerTodo("intentos?select=id,usuario_id,unidad_id,aciertos,total,entregado_en&order=entregado_en.desc,id.asc")]);
+      const lugar = new Map(ms.flatMap((m) => m.capitulos.flatMap((c) => c.unidades.map((x) => [x.id, { unidad: x.nombre, capituloId: c.id, capitulo: c.nombre, materiaId: m.id, materia: m.nombre }]))));
+      const suyos = new Set(us.map((u) => u.id));
+      const intentos = filas.filter((f) => suyos.has(f.usuario_id)).map((f) => ({ id: f.id, usuarioId: f.usuario_id, unidadId: f.unidad_id, fecha: f.entregado_en, aciertos: f.aciertos, total: f.total, porcentaje: pct(f.aciertos, f.total),
+        ...(lugar.get(f.unidad_id) ?? { unidad: "Unidad no disponible", capitulo: "Capítulo no disponible" }) }));
+      const ultimo = new Map([...intentos].reverse().map((i) => [i.usuarioId, i.fecha]));
+      return { intentos, usuarios: us.map((u) => ({ ...u, enLinea: !!vs.get(u.id)?.enLinea, ultima: reciente(vs.get(u.id)?.ultima, ultimo.get(u.id)) })),
+        materias: ms.filter((m) => m.publicada).map((m) => ({ id: m.id, nombre: m.nombre, capitulos: m.capitulos.map((c) => ({ id: c.id, nombre: c.nombre, unidades: c.unidades.length })) })) };
+    },
+    // Cada respuesta contestada en cuestionarios terminados, para saber qué preguntas se fallan más
+    async respuestasDadas() {
+      const filas = await db.leerTodo("respuestas_estudiante?elegida=not.is.null&select=pregunta_id,enunciado,opciones,elegida,correcta,intentos(usuario_id,unidad_id,entregado_en,unidades(nombre,capitulos(nombre)))&order=id.asc");
+      return filas.filter((f) => f.intentos).map((f) => ({ clave: f.pregunta_id || f.enunciado, enunciado: f.enunciado, correcta: f.opciones[f.correcta], acierto: f.elegida === f.correcta,
+        usuarioId: f.intentos.usuario_id, unidadId: f.intentos.unidad_id, fecha: f.intentos.entregado_en, unidad: f.intentos.unidades?.nombre ?? "Unidad no disponible", capitulo: f.intentos.unidades?.capitulos?.nombre ?? "Capítulo no disponible" }));
+    },
     // Una fila por cuenta: cuánto ha practicado y cuándo estuvo activa. Primero la más reciente.
     async progresos() {
       const [us, ms, filas, act] = await Promise.all([this.usuarios(), db.leer(`materias?${CATALOGO}`),

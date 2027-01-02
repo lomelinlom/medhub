@@ -6,8 +6,8 @@
   const menus = {
     estudiante: [["Materias", "#/estudiante", "libro"],
       ["Historial", "#/estudiante/historial", "reloj"], ["Estadísticas", "#/estudiante/estadisticas", "barras"]],
-    admin: [["Dashboard", "#/admin", "panel"], ["Usuarios", "#/admin/usuarios", "usuarios"], ["Progreso", "#/admin/progreso", "avance"], ["Permisos", "#/admin/permisos", "llave"],
-      ["Vencimientos", "#/admin/vencimientos", "fecha"], ["Materias y preguntas", "#/admin/contenido", "libro"], ["Estadísticas", "#/admin/estadisticas", "barras"]],
+    admin: [["Inicio", "#/admin", "panel"], ["Usuarios", "#/admin/usuarios", "usuarios"], ["Progreso", "#/admin/progreso", "avance"], ["Estadísticas", "#/admin/estadisticas", "barras"],
+      ["Vencimientos", "#/admin/vencimientos", "fecha"], ["Permisos", "#/admin/permisos", "llave"], ["Materias y preguntas", "#/admin/contenido", "libro"]],
   };
 
   // Pantallas que pertenecen a otra sección del menú
