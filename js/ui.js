@@ -130,11 +130,13 @@
   const botonPdf = (a, de, texto) => (a ? `<button type="button" class="resumen-pdf" data-resumen="${esc(a)}" aria-label="Abrir el resumen en PDF de ${esc(de)}">${icono("documento")}${texto}</button>` : "");
   // PDF con todos los temas del capítulo; va junto a su título. Lleva el mismo nombre de tema que en la base de datos.
   const pdfCompleto = (c, resumenes = {}) => botonPdf(resumenes[`${c.id}/Capítulo completo`], `todo el capítulo ${c.nombre}`, "PDF completo");
+  // Un tema cuyo único subtema se llama igual se muestra directo, sin repetir el título.
+  const igualNombre = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
   function porTema(c, fila, nota, resumenes = {}, abierto = false) {
     const boton = (t) => botonPdf(resumenes[`${c.id}/${t}`], t, "Resumen");
     const temas = new Map();
     c.unidades.forEach((u) => temas.set(u.tema || "", [...(temas.get(u.tema || "") || []), u]));
-    return [...temas].map(([t, us]) => { const lista = `<ul class="lista">${us.map(fila).join("")}</ul>`; return t ? plegable(`${c.id}/${t}`, t, nota(us), lista, "tema", boton(t), abierto) : lista; }).join("");
+    return [...temas].map(([t, us]) => { const lista = `<ul class="lista">${us.map(fila).join("")}</ul>`; if (us.length === 1 && igualNombre(t, us[0].nombre) && !boton(t)) return lista.replace('class="lista"', 'class="lista directo"'); return t ? plegable(`${c.id}/${t}`, t, nota(us), lista, "tema", boton(t), abierto) : lista; }).join("");
   }
   const botonesPlegar = '<div class="acciones plegar"><button class="enlace" type="button" data-abrir>Abrir todo</button><button class="enlace" type="button" data-cerrar>Cerrar todo</button></div>';
   function conectarPlegar(raiz) {
@@ -208,7 +210,7 @@
   let clinica = false;
   try { clinica = localStorage.getItem("medhub-clinica") === "si"; } catch { /* sin almacenamiento: vale solo para esta visita */ }
   const conClinica = () => clinica;
-  const interruptorClinica = () => `<label class="interruptor"><input type="checkbox" role="switch" data-clinica ${clinica ? "checked" : ""}><span>Clínica</span><small>${clinica ? "Encendida: se incluyen preguntas clínicas" : "Apagada: solo preguntas básicas"}</small></label>`;
+  const interruptorClinica = () => `<label class="interruptor"><input type="checkbox" role="switch" data-clinica ${clinica ? "checked" : ""}><span>Clínica</span><small>${clinica ? "Encendida: se incluyen preguntas clínicas" : "Apagada: solo preguntas básicas"}</small><small class="consejo">No suele venir en los exámenes, pero conviene conocerla desde ahora.</small></label>`;
   function conectarClinica(raiz, alCambiar) {
     const i = raiz.querySelector("[data-clinica]");
     i.onchange = () => {
