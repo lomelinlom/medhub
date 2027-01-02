@@ -15,8 +15,11 @@
 
   const casa = (sesion) => (sesion.rol === "administrador" ? "admin" : "estudiante");
 
+  // Logo: la M y la H comparten un trazo.
+  const logo = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><path class="h" d="M33 32H57M57 13V51"/><path d="M7 51V13L20 32 33 13V51"/></svg>';
+
   // No hay registro: las cuentas las crea el administrador.
-  const entrada = (mensaje = "") => ({ titulo: "Entrar", html: `<main class="entrar" id="contenido"><p class="marca">${esc(App.config.nombre)}</p><h1 tabindex="-1">Entra a tu cuenta</h1>
+  const entrada = (mensaje = "") => ({ titulo: "Entrar", html: `<main class="entrar" id="contenido"><p class="marca">${logo}${esc(App.config.nombre)}</p><h1 tabindex="-1">Entra a tu cuenta</h1>
       <form class="formulario" novalidate>${campo("Correo", '<input name="correo" type="email" autocomplete="username">')}${campo("Contraseña", '<input name="contrasena" type="password" autocomplete="current-password">')}
       <p class="error" role="alert">${esc(mensaje)}</p><button class="boton">Entrar</button><p class="nota">¿Olvidaste tu contraseña? Pide al administrador que te ponga una nueva.</p></form></main>`,
     montar(main) {
@@ -41,8 +44,8 @@
     const base = seccion[ruta.split("/").slice(0, 2).join("/")] || ruta;
     const activo = menus[area].map((m) => m[1].slice(2)).filter((h) => base === h || base.startsWith(h + "/")).sort((a, b) => b.length - a.length)[0];
     return `<a class="saltar" href="#contenido">Ir al contenido</a>
-      <header class="barra-movil"><button class="solo-icono" data-menu aria-expanded="false" aria-controls="lateral" aria-label="Abrir menú">${icono("menu")}</button><a class="marca" href="#/">${esc(App.config.nombre)}</a></header>
-      <aside id="lateral"><a class="marca" href="#/">${esc(App.config.nombre)}</a>
+      <header class="barra-movil"><button class="solo-icono" data-menu aria-expanded="false" aria-controls="lateral" aria-label="Abrir menú">${icono("menu")}</button><a class="marca" href="#/">${logo}${esc(App.config.nombre)}</a></header>
+      <aside id="lateral"><a class="marca" href="#/">${logo}${esc(App.config.nombre)}</a>
         <nav aria-label="Principal">${menus[area].map(([t, h, i]) => `<a href="${h}" ${h.slice(2) === activo ? 'aria-current="page"' : ""}>${icono(i)}${t}</a>`).join("")}</nav>
         <div class="cuenta"><strong>${esc(sesion.nombre)}</strong><span>${area === "admin" ? "Administrador" : "Estudiante"}</span><button class="enlace" data-mi-contrasena>Cambiar contraseña</button><button class="enlace" data-salir>Cerrar sesión</button></div></aside>
       <div class="velo" data-velo></div><main id="contenido">${contenido}</main>`;
